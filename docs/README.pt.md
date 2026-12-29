@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#recursos)
-[![Release](https://img.shields.io/badge/Version-v1.9.4-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.9.4)
+[![Release](https://img.shields.io/badge/Version-v1.10.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurar-seu-próprio-client-id-gratuito-do-spotify)
 [![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 
@@ -16,7 +16,7 @@
 
 </div>
 
-> **Observação:** A interface do aplicativo está atualmente em **alemão** (como mostrado nas capturas abaixo), enquanto esta documentação e as notas de versão estão disponíveis em inglês e nos demais idiomas acima.
+> **Suporte a vários idiomas:** O Spotify Expressive oferece suporte nativo a **Sistema, English, Deutsch, Español, Français, Português e Italiano** — alterne ao vivo nas **Configurações** ou na tela de **login**, sem reiniciar (as capturas abaixo estão em inglês).
 
 ---
 

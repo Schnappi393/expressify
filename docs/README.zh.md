@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#功能特性)
-[![Release](https://img.shields.io/badge/Version-v1.9.4-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.9.4)
+[![Release](https://img.shields.io/badge/Version-v1.10.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-配置你自己的免费-spotify-client-id)
 [![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 
@@ -16,7 +16,7 @@
 
 </div>
 
-> **提示：** 应用界面目前为**德语**（如下方截图所示）；本项目的默认文档和所有版本说明均提供英语及上方多种语言版本。
+> **多语言支持：** Spotify Expressive 原生支持**跟随系统、English、Deutsch、Español、Français、Português 和 Italiano** — 可在**设置**或**登录页**实时切换，无需重启应用（下方截图为英文界面）。
 
 ---
 

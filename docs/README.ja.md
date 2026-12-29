@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#主な機能)
-[![Release](https://img.shields.io/badge/Version-v1.9.4-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.9.4)
+[![Release](https://img.shields.io/badge/Version-v1.10.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-無料の独自-spotify-client-id-を設定する)
 [![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 
@@ -16,7 +16,7 @@
 
 </div>
 
-> **注意:** アプリ本体の UI は現在**ドイツ語**です（下記のスクリーンショットを参照）。ドキュメントとリリースノートは英語を標準とし、上部のリンクから各言語版をご覧いただけます。
+> **多言語対応:** Spotify Expressive は **システム設定・English・Deutsch・Español・Français・Português・Italiano** にネイティブ対応しています。再起動なしで**設定**または**ログイン画面**からリアルタイムに切り替え可能です（下記スクリーンショットは英語表示）。
 
 ---
 
