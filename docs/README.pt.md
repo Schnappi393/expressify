@@ -2,13 +2,13 @@
 
 🌐 [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · **Português** · [Italiano](README.it.md) · [中文](README.zh.md) · [日本語](README.ja.md)
 
-# Spotify Expressive
+# Expressify
 
 **Cliente nativo do Spotify para Android com design Material 3 Expressive**
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#recursos)
-[![Release](https://img.shields.io/badge/Version-v1.10.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.0)
+[![Release](https://img.shields.io/badge/Version-v1.10.1-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.1)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurar-seu-próprio-client-id-gratuito-do-spotify)
 [![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 
@@ -16,13 +16,13 @@
 
 </div>
 
-> **Suporte a vários idiomas:** O Spotify Expressive oferece suporte nativo a **Sistema, English, Deutsch, Español, Français, Português e Italiano** — alterne ao vivo nas **Configurações** ou na tela de **login**, sem reiniciar (as capturas abaixo estão em inglês).
+> **Suporte a vários idiomas:** O Expressify oferece suporte nativo a **Sistema, English, Deutsch, Español, Français, Português e Italiano** — alterne ao vivo nas **Configurações** ou na tela de **login**, sem reiniciar (as capturas abaixo estão em inglês).
 
 ---
 
-## O que é o Spotify Expressive?
+## O que é o Expressify?
 
-O **Spotify Expressive** é um cliente nativo moderno para Android feito para a sua conta do Spotify com **Jetpack Compose** e **Material 3 Expressive**. Ele combina animações fluidas a 120Hz e cores dinâmicas extraídas da capa do álbum com recursos extras como letras sincronizadas com tradução offline, 4 widgets configuráveis, equalizador próprio, modo OLED Desk, Smart Mixes e gerenciamento completo de playlists.
+O **Expressify** é um cliente nativo moderno para Android feito para a sua conta do Spotify com **Jetpack Compose** e **Material 3 Expressive**. Ele combina animações fluidas a 120Hz e cores dinâmicas extraídas da capa do álbum com recursos extras como letras sincronizadas com tradução offline, 4 widgets configuráveis, equalizador próprio, modo OLED Desk, Smart Mixes e gerenciamento completo de playlists.
 
 - **Reprodução Dual-Engine:** Controle local sem latência via *Spotify App Remote SDK* oficial com fallback automático para a *Spotify Web API* (incluindo Spotify Connect para PC, caixas de som e smartwatch).
 - **Sem limite de 5 usuários:** Use seu próprio Client ID gratuito do Spotify (OAuth 2.0 PKCE, sem Client Secret) para usar o app permanentemente sem restrições.
@@ -88,16 +88,16 @@ O **Spotify Expressive** é um cliente nativo moderno para Android feito para a 
 ---
 
 ### 1. Baixar e instalar o APK
-1. Acesse a **[página de Releases](https://github.com/Schnappi393/spotify-expressive/releases/latest)** e baixe o último `Spotify-Expressive-v*.apk` (~16 MB).
+1. Acesse a **[página de Releases](https://github.com/Schnappi393/spotify-expressive/releases/latest)** e baixe o último `Expressify-v*.apk` (~16 MB).
 2. Toque no arquivo APK baixado.
 3. Se o Android solicitar, permita **"Instalar apps desconhecidos"** para o seu navegador ou gerenciador de arquivos e toque em **Instalar**.
-4. Abra o **Spotify Expressive** (futuras atualizações podem ser feitas pelo atualizador integrado nas Configurações).
+4. Abra o **Expressify** (futuras atualizações podem ser feitas pelo atualizador integrado nas Configurações).
 
 ---
 
 ### 2. Configurar seu próprio Client ID gratuito do Spotify
 
-> **Por que isso é necessário?** O Spotify limita apps pessoais de desenvolvedor a 5 usuários. Com seu próprio Client ID gratuito você usa o Spotify Expressive sem limite e para sempre — **não** precisa de plano pago, conhecimento técnico nem *Client Secret*.
+> **Por que isso é necessário?** O Spotify limita apps pessoais de desenvolvedor a 5 usuários. Com seu próprio Client ID gratuito você usa o Expressify sem limite e para sempre — **não** precisa de plano pago, conhecimento técnico nem *Client Secret*.
 
 A configuração leva cerca de **2 minutos** uma única vez (todos os valores podem ser copiados com 1 toque dentro do app):
 
@@ -138,4 +138,4 @@ A configuração leva cerca de **2 minutos** uma única vez (todos os valores po
 
 ## Aviso legal
 
-Spotify Expressive é um projeto independente e não oficial de terceiros, sem vínculo com a Spotify AB. "Spotify" é uma marca registrada da Spotify AB. O aplicativo utiliza exclusivamente interfaces oficiais do Spotify (Web API e Android App Remote SDK) com autenticação segura OAuth 2.0 PKCE.
+Expressify é um projeto independente e não oficial de terceiros, sem vínculo com a Spotify AB. "Spotify" é uma marca registrada da Spotify AB. O aplicativo utiliza exclusivamente interfaces oficiais do Spotify (Web API e Android App Remote SDK) com autenticação segura OAuth 2.0 PKCE.

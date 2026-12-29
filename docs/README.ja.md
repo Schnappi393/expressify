@@ -2,13 +2,13 @@
 
 🌐 [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt.md) · [Italiano](README.it.md) · [中文](README.zh.md) · **日本語**
 
-# Spotify Expressive
+# Expressify
 
 **Material 3 Expressive デザインのネイティブ Android 用 Spotify クライアント**
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#主な機能)
-[![Release](https://img.shields.io/badge/Version-v1.10.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.0)
+[![Release](https://img.shields.io/badge/Version-v1.10.1-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.1)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-無料の独自-spotify-client-id-を設定する)
 [![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 
@@ -16,13 +16,13 @@
 
 </div>
 
-> **多言語対応:** Spotify Expressive は **システム設定・English・Deutsch・Español・Français・Português・Italiano** にネイティブ対応しています。再起動なしで**設定**または**ログイン画面**からリアルタイムに切り替え可能です（下記スクリーンショットは英語表示）。
+> **多言語対応:** Expressify は **システム設定・English・Deutsch・Español・Français・Português・Italiano** にネイティブ対応しています。再起動なしで**設定**または**ログイン画面**からリアルタイムに切り替え可能です（下記スクリーンショットは英語表示）。
 
 ---
 
-## Spotify Expressive とは？
+## Expressify とは？
 
-**Spotify Expressive** は、**Jetpack Compose** と **Material 3 Expressive** で構築されたモダンなネイティブ Android 用 Spotify クライアントです。滑らかな 120Hz アニメーションとアルバムジャケットに応じた動的カラーテーマに加え、オフライン翻訳対応の同期歌詞、4 種類のカスタマイズ可能なホーム画面ウィジェット、イコライザー、OLED デスクモード、ローカルスマートミックス、充実したプレイリスト管理機能を備えています。
+**Expressify** は、**Jetpack Compose** と **Material 3 Expressive** で構築されたモダンなネイティブ Android 用 Spotify クライアントです。滑らかな 120Hz アニメーションとアルバムジャケットに応じた動的カラーテーマに加え、オフライン翻訳対応の同期歌詞、4 種類のカスタマイズ可能なホーム画面ウィジェット、イコライザー、OLED デスクモード、ローカルスマートミックス、充実したプレイリスト管理機能を備えています。
 
 - **デュアルエンジン再生:** 公式 *Spotify App Remote SDK* による低遅延ローカル制御と *Spotify Web API* のシームレスなフォールバック（PC・スピーカー・スマートウォッチとの Spotify Connect に対応）。
 - **5 ユーザー制限なし:** ご自身の無料 Spotify Client ID（OAuth 2.0 PKCE・Client Secret 不要）を使うことで、制限なくずっと利用できます。
@@ -88,10 +88,10 @@
 ---
 
 ### 1. APK のダウンロードとインストール
-1. **[Releases ページ](https://github.com/Schnappi393/spotify-expressive/releases/latest)** から最新の `Spotify-Expressive-v*.apk`（約 16 MB）をダウンロードします。
+1. **[Releases ページ](https://github.com/Schnappi393/spotify-expressive/releases/latest)** から最新の `Expressify-v*.apk`（約 16 MB）をダウンロードします。
 2. ダウンロードした APK ファイルをタップします。
 3. 確認が表示されたら、ブラウザまたはファイルマネージャの **「この提供元のアプリを許可」** をオンにし、**インストール**をタップします。
-4. **Spotify Expressive** を開きます（以降の更新は設定内のアップデータから行えます）。
+4. **Expressify** を開きます（以降の更新は設定内のアップデータから行えます）。
 
 ---
 
@@ -132,10 +132,10 @@
 - **「32 文字の 16 進数」とエラーが出る**  
   前後の空白が入っていないか、*Client Secret* ではなく **Client ID** を貼り付けているか確認してください。
 - **App Remote がすぐ繋がらない**  
-  公式 Spotify アプリを一度開いてログイン状態を確認したうえで、Spotify Expressive の設定から手動で **App Remote 認証** を実行してください。
+  公式 Spotify アプリを一度開いてログイン状態を確認したうえで、Expressify の設定から手動で **App Remote 認証** を実行してください。
 
 ---
 
 ## 免責事項
 
-Spotify Expressive は独立した非公式のサードパーティプロジェクトであり、Spotify AB とは一切関係ありません。「Spotify」は Spotify AB の登録商標です。本アプリは公式の Spotify インターフェース（Web API および Android App Remote SDK）と安全な OAuth 2.0 PKCE 認証のみを使用しています。
+Expressify は独立した非公式のサードパーティプロジェクトであり、Spotify AB とは一切関係ありません。「Spotify」は Spotify AB の登録商標です。本アプリは公式の Spotify インターフェース（Web API および Android App Remote SDK）と安全な OAuth 2.0 PKCE 認証のみを使用しています。

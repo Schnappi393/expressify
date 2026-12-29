@@ -2,13 +2,13 @@
 
 🌐 [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt.md) · [Italiano](README.it.md) · **中文** · [日本語](README.ja.md)
 
-# Spotify Expressive
+# Expressify
 
 **采用 Material 3 Expressive 设计的原生 Android Spotify 客户端**
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#功能特性)
-[![Release](https://img.shields.io/badge/Version-v1.10.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.0)
+[![Release](https://img.shields.io/badge/Version-v1.10.1-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.1)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-配置你自己的免费-spotify-client-id)
 [![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
 
@@ -16,13 +16,13 @@
 
 </div>
 
-> **多语言支持：** Spotify Expressive 原生支持**跟随系统、English、Deutsch、Español、Français、Português 和 Italiano** — 可在**设置**或**登录页**实时切换，无需重启应用（下方截图为英文界面）。
+> **多语言支持：** Expressify 原生支持**跟随系统、English、Deutsch、Español、Français、Português 和 Italiano** — 可在**设置**或**登录页**实时切换，无需重启应用（下方截图为英文界面）。
 
 ---
 
-## Spotify Expressive 是什么？
+## Expressify 是什么？
 
-**Spotify Expressive** 是一款使用 **Jetpack Compose** 和 **Material 3 Expressive** 构建的现代原生 Android Spotify 客户端。它将流畅的 120Hz 动效与专辑封面动态配色相结合，并提供实时同步歌词与离线翻译、4 款可配置桌面小组件、自定义均衡器、OLED 桌面时钟模式、本地智能歌单以及完整的歌单管理功能。
+**Expressify** 是一款使用 **Jetpack Compose** 和 **Material 3 Expressive** 构建的现代原生 Android Spotify 客户端。它将流畅的 120Hz 动效与专辑封面动态配色相结合，并提供实时同步歌词与离线翻译、4 款可配置桌面小组件、自定义均衡器、OLED 桌面时钟模式、本地智能歌单以及完整的歌单管理功能。
 
 - **双引擎播放：** 通过官方 *Spotify App Remote SDK* 实现本地零延迟控制，并无缝回退到 *Spotify Web API*（支持电脑、音箱和智能手表的 Spotify Connect）。
 - **突破 5 人限制：** 使用你自己的免费 Spotify Client ID（OAuth 2.0 PKCE，无需 Client Secret），任何人都可以长期自由使用。
@@ -88,16 +88,16 @@
 ---
 
 ### 1. 下载并安装 APK
-1. 打开 **[Releases 页面](https://github.com/Schnappi393/spotify-expressive/releases/latest)** 并下载最新的 `Spotify-Expressive-v*.apk`（约 16 MB）。
+1. 打开 **[Releases 页面](https://github.com/Schnappi393/spotify-expressive/releases/latest)** 并下载最新的 `Expressify-v*.apk`（约 16 MB）。
 2. 点击已下载的 APK 文件。
 3. 如系统提示，请允许浏览器或文件管理器 **“安装未知应用”**，然后点击 **安装**。
-4. 打开 **Spotify Expressive**（后续更新可在设置中直接使用内置更新器）。
+4. 打开 **Expressify**（后续更新可在设置中直接使用内置更新器）。
 
 ---
 
 ### 2. 配置你自己的免费 Spotify Client ID
 
-> **为什么需要配置？** Spotify 将个人开发者应用限制为最多 5 位用户。使用你自己的免费 Client ID 即可永久无限制使用 Spotify Expressive——**不需要**付费计划、编程经验或 *Client Secret*。
+> **为什么需要配置？** Spotify 将个人开发者应用限制为最多 5 位用户。使用你自己的免费 Client ID 即可永久无限制使用 Expressify——**不需要**付费计划、编程经验或 *Client Secret*。
 
 首次配置仅需约 **2 分钟**（所有字段均可在应用内一键复制）：
 
@@ -132,10 +132,10 @@
 - **提示必须为 32 位十六进制字符**  
   请检查是否误复制了空格，或者是否粘贴成了 *Client Secret* 而非 *Client ID*。
 - **App Remote 未立即连接**  
-  先打开一次官方 Spotify 应用确认已登录，再前往 Spotify Expressive 的设置中手动授权 **App Remote**。
+  先打开一次官方 Spotify 应用确认已登录，再前往 Expressify 的设置中手动授权 **App Remote**。
 
 ---
 
 ## 免责声明
 
-Spotify Expressive 是一个独立的非官方第三方项目，与 Spotify AB 无任何关联。“Spotify”是 Spotify AB 的注册商标。本应用仅使用官方 Spotify 接口（Web API 与 Android App Remote SDK）以及安全的 OAuth 2.0 PKCE 授权方式。
+Expressify 是一个独立的非官方第三方项目，与 Spotify AB 无任何关联。“Spotify”是 Spotify AB 的注册商标。本应用仅使用官方 Spotify 接口（Web API 与 Android App Remote SDK）以及安全的 OAuth 2.0 PKCE 授权方式。
