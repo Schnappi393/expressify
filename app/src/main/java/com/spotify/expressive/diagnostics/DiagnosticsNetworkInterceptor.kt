@@ -101,7 +101,9 @@ class DiagnosticsNetworkInterceptor : Interceptor {
                     message = "Spotify Player-Restriktion (${durationMs}ms): ${request.method} $sanitizedUrl – sauber abgefangen",
                 )
             } else {
-                val level = if (code >= 500 || code == 401) {
+                // Player-Befehle werden nach einem Aussetzer wiederholt; scheitern sie endgültig, folgt ein eigener Fehler
+                val isRetriedCommand = code in 502..504 && request.method != "GET" && path.contains("/me/player")
+                val level = if ((code >= 500 && !isRetriedCommand) || code == 401) {
                     LogLevel.ERROR
                 } else {
                     LogLevel.WARN

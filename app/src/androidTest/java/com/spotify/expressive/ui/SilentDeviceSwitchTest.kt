@@ -9,6 +9,7 @@ import com.spotify.expressive.data.settings.AppSettings
 import com.spotify.expressive.domain.model.PlaybackDevice
 import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.repository.AuthState
+import com.spotify.expressive.domain.repository.UserMessageException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -210,6 +211,58 @@ class SilentDeviceSwitchTest {
         awaitFake { spotify.pcQueue == listOf(SONG_A, SONG_X, SONG_B, SONG_C) }
     }
 
+    /** Der PC lehnt Befehle kurz ab: Der Sprung kommt trotzdem an, und zwar genau einmal. */
+    @Test
+    fun skipOnThePcSurvivesBadGateway() = runBlocking {
+        switchTo(PC)
+        spotify.badGateways = 2
+        skipTo(SONG_B) { manager.skipNext() }
+        delay(3_000L)
+        assertEquals(SONG_B, spotify.playing)
+    }
+
+    /** Spotify meldet einen Fehler, obwohl der PC den Song gestartet hat. */
+    @Test
+    fun executedSkipIsNotRepeatedAfterBadGateway() = runBlocking {
+        switchTo(PC)
+        spotify.badGateways = 3
+        spotify.executesDespiteError = true
+        skipTo(SONG_B) { manager.skipNext() }
+        delay(2_000L)
+        assertEquals(SONG_B, spotify.playing)
+    }
+
+    @Test
+    fun skipOnThePhoneSkipsExactlyOnceDespiteBadGateway() = runBlocking {
+        spotify.badGateways = 1
+        skipTo(SONG_B) { manager.skipNext() }
+        assertEquals(SONG_B, spotify.playing)
+        spotify.badGateways = 1
+        spotify.executesDespiteError = true
+        skipTo(SONG_C) { manager.skipNext() }
+        assertEquals(SONG_C, spotify.playing)
+    }
+
+    @Test
+    fun listReachesThePcDespiteBadGateways() = runBlocking {
+        switchTo(PC)
+        spotify.badGateways = 2
+        awaitFake { spotify.pcQueue == SONGS }
+    }
+
+    /** Nimmt der PC dauerhaft nichts an, nennt die Meldung das Gerät statt „HTTP 502“; danach geht es weiter. */
+    @Test
+    fun unreachablePcIsNamedAndRecovers() = runBlocking {
+        switchTo(PC)
+        spotify.badGateways = Int.MAX_VALUE
+        val error = runCatching { withContext(Dispatchers.Main) { manager.skipNext() } }.exceptionOrNull()
+        assertTrue("$error", error is UserMessageException && "pc" in error.message.orEmpty())
+        assertEquals(SONG_A, spotify.playing)
+        spotify.badGateways = 0
+        skipTo(SONG_B) { manager.skipNext() }
+        assertEquals("pc", spotify.active)
+    }
+
     private suspend fun startApp() {
         val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
         val api = Retrofit.Builder()
@@ -267,6 +320,10 @@ class SilentDeviceSwitchTest {
 
         @Volatile var previousRestarts = false
 
+        /** So viele Player-Befehle beantwortet Spotify noch mit 502. */
+        @Volatile var badGateways = 0
+        @Volatile var executesDespiteError = false
+
         val playing: String? get() = if (active == "pc") pcQueue.getOrNull(pcIndex) else phoneQueue.getOrNull(phoneIndex)
 
         fun loseQueueOnPhone() {
@@ -279,7 +336,10 @@ class SilentDeviceSwitchTest {
             val request = chain.request()
             val path = request.url.encodedPath.removePrefix("/v1/")
             val sent = request.body?.let { body -> Buffer().also(body::writeTo).readUtf8() }.orEmpty()
+            val fails = request.method != "GET" && badGateways > 0
+            if (fails) badGateways--
             val body = when {
+                fails && !executesDespiteError -> ""
                 request.method == "PUT" && path == "me/player" -> { handOver(if ("\"pc\"" in sent) "pc" else "phone"); "" }
                 request.method == "PUT" && path == "me/player/play" -> { play(sent, request.url.queryParameter("device_id") ?: active); "" }
                 request.method == "PUT" -> ""
@@ -301,6 +361,7 @@ class SilentDeviceSwitchTest {
                 else -> null
             }
             val code = when {
+                fails -> 502
                 body == null -> 404
                 body.isEmpty() -> 204
                 else -> 200

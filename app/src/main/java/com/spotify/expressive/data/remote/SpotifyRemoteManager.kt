@@ -223,6 +223,13 @@ class SpotifyRemoteManager(
     private var queuedOnSilentDevice: List<String> = emptyList()
     private var topUpJob: Job? = null
 
+    /** Der stumme Player kennt nur einzelne Songs statt einer Playlist und braucht deshalb laufend Nachschub. */
+    @Volatile
+    private var silentDeviceNeedsSongs = false
+
+    @Volatile
+    private var activeDeviceName: String? = null
+
     /** Von Hand eingereihte, noch nicht gespielte Songs. Ein direkter Start leert die Warteschlange des Geräts. */
     @Volatile
     private var userQueuedUris: List<String> = emptyList()
@@ -1004,6 +1011,7 @@ class SpotifyRemoteManager(
         stopTopUp()
         skipRepairJob?.cancel()
         activeConnectDeviceId = target.id
+        activeDeviceName = target.name
         optimisticGate.expectPaused(false, nowMs)
         optimistic { it.asPlaying() }
         isExternalDeviceActive.value = external
@@ -1168,6 +1176,7 @@ class SpotifyRemoteManager(
         }
         guessedTrackUri = null
         startSilentClock()
+        silentDeviceNeedsSongs = !started
         fillQueue(deviceId, after = uri, userSongs = userQueuedAfter(uri), withSource = !started)
         return true
     }
@@ -1194,6 +1203,7 @@ class SpotifyRemoteManager(
     private fun stopTopUp() {
         topUpJob?.cancel()
         queuedOnSilentDevice = emptyList()
+        silentDeviceNeedsSongs = false
         lastSilentSkipUri = null
     }
 
@@ -1239,7 +1249,10 @@ class SpotifyRemoteManager(
 
     private suspend fun queueOnDevice(uri: String, deviceId: String): Boolean {
         val accepted = try {
-            api.addToQueue(uri = uri, deviceId = deviceId).isSuccessful
+            ServerErrorRetry.send(
+                delaysMs = ServerErrorRetry.BACKGROUND_DELAYS_MS,
+                wasExecuted = { isInQueue(uri) },
+            ) { api.addToQueue(uri = uri, deviceId = deviceId) }.isSuccessful
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1250,14 +1263,35 @@ class SpotifyRemoteManager(
         return accepted
     }
 
+    private suspend fun isInQueue(uri: String): Boolean? = queueOrNull()?.queue?.any { it.uri == uri }
+
+    /** Was das aktive Gerät gerade spielt; stumme Player verraten es nur über die Warteschlange. */
+    private suspend fun playingUriOrNull(): String? = try {
+        api.getPlaybackState().body()?.item?.uri
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    } ?: queueOrNull()?.currentlyPlaying?.uri
+
+    /** Ob ein mit Serverfehler beantwortetes „Weiter“ oder „Zurück“ trotzdem gewirkt hat. */
+    private suspend fun wasSkipExecuted(before: String?, target: String?): Boolean? {
+        val playing = playingUriOrNull() ?: return null
+        return playing == target || (before != null && playing != before)
+    }
+
+
     /** Der Player ist von selbst weitergegangen: Vorrat wieder auffüllen. */
     private fun onSilentDeviceAdvanced(uri: String) {
         val queued = queuedOnSilentDevice
         val index = queued.indexOf(uri)
-        if (index < 0) return
+        // Kam zuletzt kein Song mehr an, hier neu ansetzen
+        val ranDry = queued.isEmpty() && silentDeviceNeedsSongs
+        if (index < 0 && !ranDry) return
         val rest = queued.drop(index + 1)
         queuedOnSilentDevice = rest
         val deviceId = silentDeviceIdOrNull() ?: return
+        if (topUpJob?.isActive == true) return
         if (rest.size < SILENT_QUEUE_REFILL_BELOW) fillQueue(deviceId, after = rest.lastOrNull() ?: uri, delayMs = 0L)
     }
 
@@ -1277,11 +1311,17 @@ class SpotifyRemoteManager(
         val nowMs = SystemClock.elapsedRealtime()
         if (expected != null && wanted == lastSilentSkipUri && nowMs - lastSilentSkipAtMs < SILENT_SKIP_REPEAT_MS) return true
         playbackCommandEpoch.incrementAndGet()
-        startEpoch.incrementAndGet()
+        val sentStartEpoch = startEpoch.incrementAndGet()
         var started = false
         trackingTrackChange {
-            withContext(Dispatchers.IO) { started = startOnSilentDevice(deviceId, wanted, positionMs = 0L) }
+            withContext(Dispatchers.IO) {
+                started = startOnSilentDevice(deviceId, wanted, positionMs = 0L) ||
+                    // Trotz Fehlermeldung angekommen? Dann nicht noch einmal weiterschalten
+                    (wanted != shown && queueOrNull()?.currentlyPlaying?.uri == wanted)
+            }
         }
+        // Inzwischen gilt ein neuerer Befehl, z. B. Pause
+        if (!started && startEpoch.get() != sentStartEpoch) return true
         if (!started) return false
         lastSilentSkipUri = wanted
         lastSilentSkipAtMs = SystemClock.elapsedRealtime()
@@ -1447,9 +1487,10 @@ class SpotifyRemoteManager(
     }
 
     private suspend fun tryDeviceCommand(label: String, block: suspend () -> retrofit2.Response<Unit>): Boolean {
-        DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "Gerätewechsel: $label")
+        DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "Gerätebefehl: $label")
+        val sentStartEpoch = startEpoch.get()
         return try {
-            block().isSuccessful
+            ServerErrorRetry.send(isObsolete = { startEpoch.get() != sentStartEpoch }, block = block).isSuccessful
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1959,6 +2000,7 @@ class SpotifyRemoteManager(
             // Drittanbieter-Player übernehmen nur den ersten Song einer Liste
             silentDeviceIdOrNull()?.let { deviceId ->
                 startSilentClock()
+                silentDeviceNeedsSongs = true
                 fillQueue(deviceId, after = target)
             }
             optimistic { it.asPlaying().copy(isShuffling = false) }
@@ -2237,7 +2279,11 @@ class SpotifyRemoteManager(
                     DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "skipNext(): Ende der Warteschlange / Restriktion aktiv")
                     return@executeTrackChange
                 }
-                runCatching { withActiveDevice { deviceId -> api.next(deviceId) } }
+                val target = optimisticGate.target
+                val before = songBeforeSkip(reportedUriBefore, priorUri)
+                runCatching {
+                    withActiveDevice(wasExecuted = { wasSkipExecuted(before, target) }) { deviceId -> api.next(deviceId) }
+                }
                     .onFailure { err ->
                         if (err is PlaybackRestrictionException) {
                             DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "skipNext(): Restriktion (${err.message})")
@@ -2292,7 +2338,14 @@ class SpotifyRemoteManager(
                     runCatching { withActiveDevice { deviceId -> api.seek(0L, deviceId) } }
                     return@executeTrackChange
                 }
-                runCatching { withActiveDevice { deviceId -> api.previous(deviceId) } }
+                val target = optimisticGate.target
+                val before = songBeforeSkip(reportedUriBefore, priorUri)
+                runCatching {
+                    // Sprang „Zurück“ nur an den Songanfang, ist nicht erkennbar, ob es gewirkt hat
+                    withActiveDevice(wasExecuted = { if (restartsSong) null else wasSkipExecuted(before, target) }) { deviceId ->
+                        api.previous(deviceId)
+                    }
+                }
                     .onFailure { err ->
                         if (err is PlaybackRestrictionException) {
                             // Kein Vorgänger-Track im Spotify-Verlauf → aktuellen Track bei 0:00 neu starten statt Fehler!
@@ -2450,7 +2503,7 @@ class SpotifyRemoteManager(
         execute(
             remote = { it.playerApi.queue(uri).awaitResult() },
             web = {
-                withActiveDevice { deviceId ->
+                withActiveDevice(wasExecuted = { isInQueue(uri) }) { deviceId ->
                     api.addToQueue(uri = uri, deviceId = deviceId)
                 }
             },
@@ -2645,6 +2698,13 @@ class SpotifyRemoteManager(
         }
     }
 
+    /** Bleibt es auch nach den Wiederholungen beim Serverfehler, liegt es am Gerät – das soll die Meldung sagen. */
+    private fun commandFailure(response: retrofit2.Response<Unit>): Exception {
+        val name = activeDeviceName
+        if (!ServerErrorRetry.isTransient(response.code()) || name.isNullOrBlank()) return retrofit2.HttpException(response)
+        return UserMessageException(currentAppStrings.playerTexts.deviceNotResponding.fill("name" to name))
+    }
+
     /**
      * Führt einen Web-Player-Befehl aus; bei „kein aktives Gerät“ (404) wird sauber ein verfügbares
      * Gerät per Web API (z. B. Smartphone) ausgewählt und transferiert – ohne jemals die offizielle
@@ -2652,10 +2712,18 @@ class SpotifyRemoteManager(
      */
     private suspend fun withActiveDevice(
         allowRestrictionRecovery: Boolean = false,
+        wasExecuted: suspend () -> Boolean? = { false },
         block: suspend (deviceId: String?) -> retrofit2.Response<Unit>,
     ) {
+        val sentStartEpoch = startEpoch.get()
+        val send: suspend (String?) -> retrofit2.Response<Unit> = { deviceId ->
+            ServerErrorRetry.send(
+                isObsolete = { startEpoch.get() != sentStartEpoch },
+                wasExecuted = wasExecuted,
+            ) { block(deviceId) }
+        }
         val preferredId = activeConnectDeviceId
-        val first = block(preferredId)
+        val first = send(preferredId)
         if (first.isSuccessful) return
 
         var restrictionRecoveryTriggered = false
@@ -2696,7 +2764,7 @@ class SpotifyRemoteManager(
                 activeConnectDeviceId = null
                 isExternalDeviceActive.value = false
             }
-            val fallbackFirst = block(null)
+            val fallbackFirst = send(null)
             if (fallbackFirst.isSuccessful) return
             if (fallbackFirst.code() == 403) {
                 val fbBody = runCatching { fallbackFirst.errorBody()?.string() }.getOrNull().orEmpty()
@@ -2713,13 +2781,13 @@ class SpotifyRemoteManager(
                     restrictionRecoveryTriggered = true
                     failedDeviceId = failedDeviceId ?: preferredId
                 } else {
-                    throw retrofit2.HttpException(fallbackFirst)
+                    throw commandFailure(fallbackFirst)
                 }
             } else if (fallbackFirst.code() != 404) {
-                throw retrofit2.HttpException(fallbackFirst)
+                throw commandFailure(fallbackFirst)
             }
         } else if (first.code() != 404 && !restrictionRecoveryTriggered) {
-            throw retrofit2.HttpException(first)
+            throw commandFailure(first)
         }
 
         // „Kein aktives Gerät“: Spotify startet auf einem genannten Gerät auch ohne vorherigen Transfer.
@@ -2727,7 +2795,7 @@ class SpotifyRemoteManager(
         val canStartDirectly = allowRestrictionRecovery && !restrictionRecoveryTriggered
         val phoneId = knownPhoneDeviceId
         if (canStartDirectly && phoneId != null && phoneId != preferredId) {
-            if (block(phoneId).isSuccessful) {
+            if (send(phoneId).isSuccessful) {
                 activeConnectDeviceId = phoneId
                 isExternalDeviceActive.value = false
                 return
@@ -2786,13 +2854,13 @@ class SpotifyRemoteManager(
             activeConnectDeviceId = chosenDevice.id
             isExternalDeviceActive.value = !chosenDevice.type.equals("Smartphone", ignoreCase = true)
             if (!chosenDevice.isActive || restrictionRecoveryTriggered) {
-                if (canStartDirectly && chosenDevice.id != phoneId && block(chosenDevice.id).isSuccessful) return
+                if (canStartDirectly && chosenDevice.id != phoneId && send(chosenDevice.id).isSuccessful) return
                 runCatching {
                     api.transferPlayback(TransferPlaybackRequest(deviceIds = listOf(chosenDevice.id!!), play = false))
                 }
                 delay(TRANSFER_SETTLE_MS)
             }
-            val retryResp = block(chosenDevice.id)
+            val retryResp = send(chosenDevice.id)
             if (retryResp.isSuccessful) return
             if (retryResp.code() == 403) {
                 val retryBody = runCatching { retryResp.errorBody()?.string() }.getOrNull().orEmpty()
@@ -3119,6 +3187,7 @@ class SpotifyRemoteManager(
             isExternalDeviceActive.value = !device.isRestricted && !device.type.equals("Smartphone", ignoreCase = true)
         }
         lastWebDisallows = body.actions?.disallows
+        device?.name?.let { activeDeviceName = it }
         if (body.item == null) {
             onTrackNotReported(body, nowMs)
             return true
@@ -3289,7 +3358,7 @@ class SpotifyRemoteManager(
         const val SILENT_QUEUE_SIZE = 15
         const val SILENT_QUEUE_REFILL_BELOW = 8
         const val TOP_UP_DELAY_MS = 1_500L
-        const val TOP_UP_GAP_MS = 80L
+        const val TOP_UP_GAP_MS = 350L
         const val SKIP_SWITCH_WAIT_MS = 8_000L
         const val SILENT_SKIP_REPEAT_MS = 2_500L
         const val PREVIOUS_RESTARTS_AFTER_MS = 3_000L
