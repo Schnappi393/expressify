@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Expressify</string>
+    <string name="widget_config_title">Customize Expressify Widget</string>
+    <string name="widget_pill_label">Expressify • Compact Pill (3x1)</string>
+    <string name="widget_pill_desc">Floating expressive pill with album art, track title &amp; morphing play button</string>
+    <string name="widget_compact_pill_name">Expressify • Compact Pill (3x1)</string>
+    <string name="widget_compact_pill_desc">Floating expressive pill with album art, track title &amp; morphing play button</string>
+    <string name="widget_vinyl_label">Expressify • Turntable / Vinyl (2x2)</string>
+    <string name="widget_vinyl_desc">Square scallop/vinyl cover with floating play button</string>
+    <string name="widget_turntable_vinyl_name">Expressify • Turntable / Vinyl (2x2)</string>
+    <string name="widget_turntable_vinyl_desc">Square scallop/vinyl cover with floating play button</string>
+    <string name="widget_card_label">Expressify • Expressive Player Card (4x2)</string>
+    <string name="widget_card_desc">Full Material 3 Expressive player with progress bar, skip &amp; like heart</string>
+    <string name="widget_player_card_name">Expressify • Expressive Player Card (4x2)</string>
+    <string name="widget_player_card_desc">Full Material 3 Expressive player with progress bar, skip &amp; like heart</string>
+    <string name="widget_queue_label">Expressify • Queue &amp; Dashboard (4x3)</string>
+    <string name="widget_queue_desc">Large dashboard widget with audio output badge and next 3 queued tracks</string>
+    <string name="widget_expanded_queue_name">Expressify • Queue &amp; Dashboard (4x3)</string>
+    <string name="widget_expanded_queue_desc">Large dashboard widget with audio output badge and next 3 queued tracks</string>
+    <string name="qs_tile_label">Expressify Play/Pause</string>
+    <string name="shortcut_shuffle_liked_short">Liked Songs</string>
+    <string name="shortcut_shuffle_liked_long">Shuffle Liked Songs</string>
+    <string name="shortcut_last_playlist_short">Last Playlist</string>
+    <string name="shortcut_last_playlist_long">Play Last Playlist</string>
+    <string name="shortcut_disabled">Shortcut unavailable</string>
+    <string name="widget_cd_play_pause">Play / pause</string>
+    <string name="widget_cd_previous">Previous song</string>
+    <string name="widget_cd_next">Next song</string>
+    <string name="widget_cd_like">Like</string>
+    <string name="widget_cd_shuffle">Shuffle / back 15 seconds</string>
+    <string name="widget_cd_forward">Forward 15 seconds</string>
+    <string name="widget_active_output">● ACTIVE OUTPUT</string>
+    <string name="widget_queue_header">NEXT IN QUEUE</string>
+    <string name="widget_tap_to_play">Tap to play</string>
+    <string name="widget_start_playback">Start playback</string>
+</resources>

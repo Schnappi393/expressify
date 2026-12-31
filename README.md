@@ -136,6 +136,12 @@ Setup takes about **2 minutes** once (all values can be copied with 1 tap direct
 
 ---
 
+## Build from Source
+
+The Kotlin source code is in [`app/`](app). See [Building Expressify](docs/BUILDING.md) for the steps.
+
+---
+
 ## Disclaimer
 
 Expressify is an independent, unofficial third-party project and is not affiliated with Spotify AB. "Spotify" is a registered trademark of Spotify AB. The app exclusively uses official Spotify interfaces (Web API & Android App Remote SDK) with secure OAuth 2.0 PKCE authentication.

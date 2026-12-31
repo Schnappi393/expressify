@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Expressify</string>
+    <string name="widget_config_title">Personnaliser le widget Expressify</string>
+    <string name="widget_pill_label">Expressify • Compact Pill (3x1)</string>
+    <string name="widget_pill_desc">Pilule flottante expressive avec pochette, titre et bouton lecture</string>
+    <string name="widget_compact_pill_name">Expressify • Compact Pill (3x1)</string>
+    <string name="widget_compact_pill_desc">Pilule flottante expressive avec pochette, titre et bouton lecture</string>
+    <string name="widget_vinyl_label">Expressify • Turntable / Vinyl (2x2)</string>
+    <string name="widget_vinyl_desc">Pochette vinyle carrée avec bouton lecture flottant</string>
+    <string name="widget_turntable_vinyl_name">Expressify • Turntable / Vinyl (2x2)</string>
+    <string name="widget_turntable_vinyl_desc">Pochette vinyle carrée avec bouton lecture flottant</string>
+    <string name="widget_card_label">Expressify • Expressive Player Card (4x2)</string>
+    <string name="widget_card_desc">Lecteur Material 3 Expressive complet avec barre de progression, titre suivant et cœur</string>
+    <string name="widget_player_card_name">Expressify • Expressive Player Card (4x2)</string>
+    <string name="widget_player_card_desc">Lecteur Material 3 Expressive complet avec barre de progression, titre suivant et cœur</string>
+    <string name="widget_queue_label">Expressify • File d\'attente et tableau de bord (4x3)</string>
+    <string name="widget_queue_desc">Grand widget avec badge de sortie audio et les 3 prochains titres</string>
+    <string name="widget_expanded_queue_name">Expressify • File d\'attente et tableau de bord (4x3)</string>
+    <string name="widget_expanded_queue_desc">Grand widget avec badge de sortie audio et les 3 prochains titres</string>
+    <string name="qs_tile_label">Expressify Lecture/Pause</string>
+    <string name="shortcut_shuffle_liked_short">Titres likés</string>
+    <string name="shortcut_shuffle_liked_long">Titres likés en aléatoire</string>
+    <string name="shortcut_last_playlist_short">Dernière playlist</string>
+    <string name="shortcut_last_playlist_long">Lire la dernière playlist</string>
+    <string name="shortcut_disabled">Raccourci indisponible</string>
+    <string name="widget_cd_play_pause">Lecture / pause</string>
+    <string name="widget_cd_previous">Titre précédent</string>
+    <string name="widget_cd_next">Titre suivant</string>
+    <string name="widget_cd_like">J\'aime</string>
+    <string name="widget_cd_shuffle">Aléatoire / reculer de 15 secondes</string>
+    <string name="widget_cd_forward">Avancer de 15 secondes</string>
+    <string name="widget_active_output">● SORTIE ACTIVE</string>
+    <string name="widget_queue_header">À SUIVRE DANS LA FILE</string>
+    <string name="widget_tap_to_play">Touchez pour lire</string>
+    <string name="widget_start_playback">Lancer la lecture</string>
+</resources>

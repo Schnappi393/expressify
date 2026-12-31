@@ -1,0 +1,1842 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package com.spotify.expressive.ui
+
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.spotify.expressive.ui.components.ConfirmDialog
+import com.spotify.expressive.ui.i18n.errorReason
+import com.spotify.expressive.ui.i18n.LocalAppStrings
+import com.spotify.expressive.ui.i18n.currentAppStrings
+import com.spotify.expressive.ui.i18n.fill
+import com.spotify.expressive.ui.i18n.playerTexts
+import com.spotify.expressive.ui.i18n.settingsTexts
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import com.spotify.expressive.data.SpotifyConfig
+import com.spotify.expressive.data.audio.EqualizerManager
+import com.spotify.expressive.data.credits.SongCreditsRepository
+import com.spotify.expressive.data.history.ListeningHistoryRepository
+import com.spotify.expressive.data.history.SearchHistoryRepository
+import com.spotify.expressive.data.lyrics.LyricsTranslationManager
+import com.spotify.expressive.data.remote.openOfficialSpotifyApp
+import com.spotify.expressive.data.settings.SettingsRepository
+import com.spotify.expressive.data.settings.ThemeMode
+import com.spotify.expressive.data.update.ChangelogManager
+import com.spotify.expressive.data.update.UpdateManager
+import com.spotify.expressive.data.update.UpdateState
+import com.spotify.expressive.di.PendingAppLaunchAction
+import com.spotify.expressive.domain.model.PlayerArtistRef
+import com.spotify.expressive.domain.model.ProfileType
+import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.PlaybackAlertAction
+import com.spotify.expressive.system.MusicAlarmConfig
+import com.spotify.expressive.system.MusicAlarmManager
+import com.spotify.expressive.system.PodcastEpisodeMonitor
+import com.spotify.expressive.ui.components.ArtworkImage
+import com.spotify.expressive.ui.components.LocalAdaptiveLayout
+import com.spotify.expressive.ui.components.LocalSongCreditsHandler
+import com.spotify.expressive.ui.components.LocalSwipeToQueueHandler
+import com.spotify.expressive.ui.components.ShareCardGenerator
+import com.spotify.expressive.ui.components.computeAdaptiveLayout
+import com.spotify.expressive.ui.components.formatTotalDurationGerman
+import com.spotify.expressive.ui.home.HomeScreen
+import com.spotify.expressive.ui.home.HomeViewModel
+import com.spotify.expressive.ui.library.AlbumDetailViewModel
+import com.spotify.expressive.ui.library.AlbumScreen
+import com.spotify.expressive.ui.library.ArtistDiscographyScreen
+import com.spotify.expressive.ui.library.ArtistDiscographyViewModel
+import com.spotify.expressive.ui.library.LibraryScreen
+import com.spotify.expressive.ui.library.LibraryViewModel
+import com.spotify.expressive.ui.library.PlaylistDetailScreen
+import com.spotify.expressive.ui.library.PlaylistDetailViewModel
+import com.spotify.expressive.ui.library.PlaylistSortOption
+import com.spotify.expressive.ui.library.PodcastShowScreen
+import com.spotify.expressive.ui.library.PodcastShowViewModel
+import com.spotify.expressive.ui.library.ProfileDetailScreen
+import com.spotify.expressive.ui.library.ProfileDetailViewModel
+import com.spotify.expressive.ui.library.SavedEpisodesScreen
+import com.spotify.expressive.ui.library.SavedEpisodesViewModel
+import com.spotify.expressive.ui.navigation.AlbumDetailRoute
+import com.spotify.expressive.ui.navigation.ArtistDiscographyRoute
+import com.spotify.expressive.ui.navigation.DesignStudioRoute
+import com.spotify.expressive.ui.navigation.HomeRoute
+import com.spotify.expressive.ui.navigation.LibraryRoute
+import com.spotify.expressive.ui.navigation.PlaylistDetailRoute
+import com.spotify.expressive.ui.navigation.PodcastShowRoute
+import com.spotify.expressive.ui.navigation.ProfileDetailRoute
+import com.spotify.expressive.ui.navigation.SavedEpisodesRoute
+import com.spotify.expressive.ui.navigation.SearchRoute
+import com.spotify.expressive.ui.navigation.SettingsCategoryRoute
+import com.spotify.expressive.ui.navigation.SettingsRoute
+import com.spotify.expressive.ui.navigation.StatsRoute
+import com.spotify.expressive.ui.navigation.TopLevelDestination
+import com.spotify.expressive.ui.player.MiniPlayerBar
+import com.spotify.expressive.ui.player.NowPlayingScreen
+import com.spotify.expressive.ui.player.PlayerViewModel
+import com.spotify.expressive.ui.search.SearchScreen
+import com.spotify.expressive.ui.search.SearchViewModel
+import com.spotify.expressive.ui.settings.DesignStudioScreen
+import com.spotify.expressive.ui.settings.MusicAlarmSheet
+import com.spotify.expressive.ui.settings.SettingsCategory
+import com.spotify.expressive.ui.settings.SettingsCategoryScreen
+import com.spotify.expressive.ui.settings.SettingsScreen
+import com.spotify.expressive.ui.stats.StatsScreen
+import com.spotify.expressive.ui.stats.StatsViewModel
+import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
+
+/**
+ * Durchgehendes Edge-to-Edge `MainScaffold`:
+ * - Hostet `HomeScreen`, `SearchScreen`, `LibraryScreen` und `PlaylistDetailScreen`
+ * - Am unteren Rand schwebt die kombinierte Expressive-Leiste aus glasartigem/dynamisch gefärbtem
+ *   [MiniPlayerBar] und der darunterliegenden [HorizontalFloatingToolbar] für den Wechsel zwischen
+ *   **Home**, **Suche** und **Bibliothek**.
+ */
+@Composable
+fun MainScaffold(
+    playerViewModel: PlayerViewModel,
+    libraryRepository: LibraryRepository,
+    settingsRepository: SettingsRepository,
+    onOpenDiagnostics: () -> Unit,
+    onLogout: () -> Unit,
+    modifier: Modifier = Modifier,
+    onReAuthenticate: () -> Unit = onLogout,
+    searchHistoryRepository: SearchHistoryRepository? = null,
+    updateManager: UpdateManager? = null,
+    equalizerManager: EqualizerManager? = null,
+    changelogManager: ChangelogManager? = null,
+    songCreditsRepository: SongCreditsRepository? = null,
+    lyricsTranslationManager: LyricsTranslationManager? = null,
+    listeningHistoryRepository: ListeningHistoryRepository? = null,
+    musicAlarmManager: MusicAlarmManager? = null,
+    podcastEpisodeMonitor: PodcastEpisodeMonitor? = null,
+    pendingLaunchActionFlow: StateFlow<PendingAppLaunchAction?>? = null,
+    onConsumeLaunchAction: () -> PendingAppLaunchAction? = { null },
+    onPreviewThemeCover: (String?) -> Unit = {},
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+
+    val playerState by playerViewModel.playerState.collectAsStateWithLifecycle()
+    val isCurrentTrackLiked by playerViewModel.isCurrentTrackLiked.collectAsStateWithLifecycle()
+    val isCurrentEpisodeSaved by playerViewModel.isCurrentEpisodeSaved.collectAsStateWithLifecycle()
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+    if (showLogoutConfirm) {
+        ConfirmDialog(
+            title = LocalAppStrings.current.settingsTexts.logoutConfirmTitle,
+            message = LocalAppStrings.current.settingsTexts.logoutConfirmMessage,
+            confirmLabel = LocalAppStrings.current.logout,
+            onConfirm = onLogout,
+            onDismiss = { showLogoutConfirm = false },
+        )
+    }
+    val sleepTimerSecondsLeft by playerViewModel.sleepTimerSecondsLeft.collectAsStateWithLifecycle()
+    val sleepTimerState by playerViewModel.sleepTimerState.collectAsStateWithLifecycle()
+    val isRemoteConnected by playerViewModel.isRemoteConnected.collectAsStateWithLifecycle()
+    val isRemoteConnecting by playerViewModel.isRemoteConnecting.collectAsStateWithLifecycle()
+    val needsRemoteAuthorization by playerViewModel.needsRemoteAuthorization.collectAsStateWithLifecycle()
+    val devices by playerViewModel.devices.collectAsStateWithLifecycle()
+    val deviceSwitch by playerViewModel.deviceSwitch.collectAsStateWithLifecycle()
+    val queueState by playerViewModel.queueState.collectAsStateWithLifecycle()
+    val nextTrackCoverUrl by playerViewModel.nextTrackCoverUrl.collectAsStateWithLifecycle()
+    val upcomingCoverUrls by playerViewModel.upcomingCoverUrls.collectAsStateWithLifecycle()
+    val previousTrackCoverUrl by playerViewModel.previousTrackCoverUrl.collectAsStateWithLifecycle()
+    val isQueueLoading by playerViewModel.isQueueLoading.collectAsStateWithLifecycle()
+    val remoteVolumeOverlay by playerViewModel.remoteVolumeOverlay.collectAsStateWithLifecycle()
+    val lyricsState by playerViewModel.lyricsState.collectAsStateWithLifecycle()
+    val appSettings by settingsRepository.settings.collectAsStateWithLifecycle()
+    val updateState by updateManager?.updateState?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(UpdateState.Idle) }
+    val hasAvailableUpdate by updateManager?.hasAvailableUpdate?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(false) }
+    val changelogState by changelogManager?.state?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(com.spotify.expressive.data.update.ChangelogUiState()) }
+
+    LaunchedEffect(changelogManager) {
+        changelogManager?.checkVersionOnStartup()
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val hostActivity = remember(context) { context.findActivity() }
+    val handleAuthorizeAppRemote: () -> Unit = {
+        val currentActivity = hostActivity ?: context.findActivity()
+        if (currentActivity != null) {
+            playerViewModel.authorizeAppRemote(currentActivity)
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(currentAppStrings.playerTexts.remoteNeedsWindow)
+            }
+        }
+    }
+    val handleReconnectAppRemote: () -> Unit = {
+        playerViewModel.reconnectAppRemote(hostActivity ?: context.findActivity())
+    }
+    val handleSwitchToThisPhone: () -> Unit = {
+        playerViewModel.switchToThisPhone(hostActivity ?: context.findActivity())
+    }
+    val handleOpenOfficialSpotify: () -> Unit = {
+        playerViewModel.markSpotifyAppLaunchedForWake()
+        openOfficialSpotifyApp(context) {
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(currentAppStrings.playerTexts.spotifyNotInstalled)
+            }
+        }
+    }
+    var isNowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
+    var nowPlayingOpenCount by remember { mutableIntStateOf(0) }
+    val nowPlayingBackProgress = remember { Animatable(0f) }
+    val tabBackProgress = remember { Animatable(0f) }
+    var tabBackEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    val nowPlayingBgDepth by animateFloatAsState(
+        targetValue = if (isNowPlayingExpanded) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "nowPlayingBgDepth",
+    )
+    LaunchedEffect(nowPlayingOpenCount) {
+        if (nowPlayingOpenCount > 0) {
+            nowPlayingBackProgress.snapTo(0f)
+        }
+    }
+    var isDeskModeActive by rememberSaveable { mutableStateOf(false) }
+    var showQueueSheet by rememberSaveable { mutableStateOf(false) }
+    var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
+    var showMusicAlarmSheet by rememberSaveable { mutableStateOf(false) }
+    var trackToAddToPlaylist by remember { mutableStateOf<Track?>(null) }
+    var trackForCredits by remember { mutableStateOf<Track?>(null) }
+
+    val alarmConfig by musicAlarmManager?.config?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(MusicAlarmConfig()) }
+    val isAlarmPlaying by musicAlarmManager?.isAlarmPlaying?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(false) }
+
+    // App-Shortcuts & Podcast-Benachrichtigungs-Deep-Links ausführen
+    val pendingAction by pendingLaunchActionFlow?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf<PendingAppLaunchAction?>(null) }
+    LaunchedEffect(pendingAction) {
+        if (pendingAction == null) return@LaunchedEffect
+        val action = onConsumeLaunchAction() ?: return@LaunchedEffect
+        when (action) {
+            PendingAppLaunchAction.ShuffleLikedSongs -> {
+                val liked = libraryRepository.likedTracks(offset = 0, limit = 50).getOrNull()?.items.orEmpty()
+                if (liked.isNotEmpty()) {
+                    playerViewModel.playTracks(liked, startIndex = liked.indices.random(), shuffle = true)
+                    snackbarHostState.showSnackbar(currentAppStrings.playerTexts.shufflingLiked)
+                } else {
+                    navController.navigate(
+                        PlaylistDetailRoute(
+                            playlistId = PlaylistDetailRoute.LIKED_SONGS_ID,
+                            initialName = currentAppStrings.likedSongs,
+                        ),
+                    )
+                }
+            }
+            PendingAppLaunchAction.PlayLastPlaylist -> {
+                val lastId = settingsRepository.playlistLastPlayedTimestamps.value
+                    .maxByOrNull { it.value }?.key
+                if (!lastId.isNullOrBlank()) {
+                    val pl = libraryRepository.playlist(lastId).getOrNull()
+                    if (pl != null) {
+                        playerViewModel.playContext(contextUri = pl.uri)
+                        snackbarHostState.showSnackbar(currentAppStrings.playerTexts.playingName.fill("name" to pl.name))
+                    }
+                } else {
+                    val first = libraryRepository.playlists(offset = 0, limit = 1).getOrNull()?.items?.firstOrNull()
+                    if (first != null) {
+                        playerViewModel.playContext(contextUri = first.uri)
+                        snackbarHostState.showSnackbar(currentAppStrings.playerTexts.playingName.fill("name" to first.name))
+                    }
+                }
+            }
+            is PendingAppLaunchAction.OpenPodcastEpisode -> {
+                if (action.showId.isNotBlank()) {
+                    navController.navigate(
+                        PodcastShowRoute(
+                            showId = action.showId,
+                            initialName = action.showName,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(playerViewModel) {
+        playerViewModel.snackbarMessages.collectLatest { alert ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = alert.message,
+                actionLabel = alert.actionLabel,
+                duration = if (alert.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                when (alert.action) {
+                    PlaybackAlertAction.OPEN_SPOTIFY_APP -> handleOpenOfficialSpotify()
+                    PlaybackAlertAction.OPEN_CONNECT_HUB -> {
+                        isNowPlayingExpanded = true
+                        playerViewModel.refreshDevices()
+                    }
+                    null -> Unit
+                }
+            }
+        }
+    }
+
+    var lastTopLevelTab by rememberSaveable { mutableStateOf(TopLevelDestination.HOME) }
+    val detectedTab = when {
+        currentDestination?.hasRoute<SearchRoute>() == true -> TopLevelDestination.SEARCH
+        currentDestination?.hasRoute<StatsRoute>() == true -> TopLevelDestination.STATS
+        currentDestination?.hasRoute<LibraryRoute>() == true -> TopLevelDestination.LIBRARY
+        currentDestination?.hasRoute<HomeRoute>() == true -> TopLevelDestination.HOME
+        else -> null
+    }
+    LaunchedEffect(detectedTab) {
+        if (detectedTab != null) {
+            lastTopLevelTab = detectedTab
+        }
+    }
+    val activeTab = detectedTab ?: lastTopLevelTab
+
+    // Jede Route außerhalb der 4 Haupt-Tabs ist eine Sub-Route (Detail-Ansichten, Einstellungen, Kategorien)
+    val isOnSubRoute = currentDestination != null && !currentDestination.isTopLevelTabRoute()
+
+    val hasAnyModalOpen = showQueueSheet ||
+        showEqualizerSheet ||
+        showMusicAlarmSheet ||
+        changelogState.shouldShowWhatsNew ||
+        trackToAddToPlaylist != null ||
+        trackForCredits != null ||
+        updateState !is UpdateState.Idle
+
+    val openArtistRef: (PlayerArtistRef) -> Unit = { artistRef ->
+        val directId = artistRef.id.ifBlank { SpotifyConfig.idFromUri(artistRef.uri).orEmpty() }
+        if (directId.isNotBlank()) {
+            navController.navigate(
+                ProfileDetailRoute(
+                    profileId = directId,
+                    profileType = ProfileType.ARTIST.name,
+                    initialName = artistRef.name,
+                ),
+            )
+        } else {
+            scope.launch {
+                val trackId = playerState.trackId ?: SpotifyConfig.idFromUri(playerState.trackUri)
+                val fromTrack = trackId?.let { id ->
+                    libraryRepository.trackDetail(id).getOrNull()?.second?.let { refs ->
+                        refs.firstOrNull { it.name.equals(artistRef.name, ignoreCase = true) }
+                            ?: refs.firstOrNull()
+                    }
+                }
+                val resolvedId = fromTrack?.id?.takeIf { it.isNotBlank() }
+                    ?: SpotifyConfig.idFromUri(fromTrack?.uri)?.takeIf { it.isNotBlank() }
+                if (resolvedId != null) {
+                    navController.navigate(
+                        ProfileDetailRoute(
+                            profileId = resolvedId,
+                            profileType = ProfileType.ARTIST.name,
+                            initialName = fromTrack?.name?.ifBlank { artistRef.name } ?: artistRef.name,
+                        ),
+                    )
+                } else {
+                    val searchArtist = libraryRepository.search(artistRef.name).getOrNull()?.artists?.let { artists ->
+                        artists.firstOrNull { it.name.equals(artistRef.name, ignoreCase = true) }
+                            ?: artists.firstOrNull()
+                    }
+                    if (searchArtist != null) {
+                        navController.navigate(
+                            ProfileDetailRoute(
+                                profileId = searchArtist.id,
+                                profileType = ProfileType.ARTIST.name,
+                                initialName = searchArtist.name,
+                                initialSubtitle = searchArtist.subtitle,
+                                initialImageUrl = searchArtist.imageUrl,
+                            ),
+                        )
+                    } else {
+                        snackbarHostState.showSnackbar(currentAppStrings.playerTexts.artistOpenFailed)
+                    }
+                }
+            }
+        }
+    }
+
+    val openCurrentAlbumOrShow: () -> Unit = {
+        isNowPlayingExpanded = false
+        if (playerState.isPodcastEpisode) {
+            val showId = playerState.podcastShowId
+            if (!showId.isNullOrBlank()) {
+                navController.navigate(
+                    PodcastShowRoute(
+                        showId = showId,
+                        initialName = playerState.podcastShowName ?: playerState.artist,
+                        initialCoverUrl = playerState.coverUrl,
+                    ),
+                )
+            } else {
+                val query = (playerState.podcastShowName ?: playerState.artist).ifBlank { playerState.title }
+                scope.launch {
+                    val show = libraryRepository.search(query).getOrNull()?.shows?.firstOrNull()
+                    if (show != null) {
+                        navController.navigate(
+                            PodcastShowRoute(
+                                showId = show.id,
+                                initialName = show.name,
+                                initialCoverUrl = show.imageUrl,
+                            ),
+                        )
+                    } else {
+                        snackbarHostState.showSnackbar(currentAppStrings.playerTexts.showOpenFailed)
+                    }
+                }
+            }
+        } else {
+            val directAlbumId = SpotifyConfig.idFromUri(playerState.albumUri)
+            if (!directAlbumId.isNullOrBlank()) {
+                navController.navigate(
+                    AlbumDetailRoute(
+                        albumId = directAlbumId,
+                        initialName = playerState.album.ifBlank { playerState.title },
+                        initialArtist = playerState.artist,
+                        initialCoverUrl = playerState.coverUrl,
+                    ),
+                )
+            } else {
+                scope.launch {
+                    val trackId = playerState.trackId ?: SpotifyConfig.idFromUri(playerState.trackUri)
+                    val trackFromApi = trackId?.let { libraryRepository.trackDetail(it).getOrNull()?.first }
+                    val apiAlbumId = SpotifyConfig.idFromUri(trackFromApi?.albumUri)
+                    if (!apiAlbumId.isNullOrBlank()) {
+                        navController.navigate(
+                            AlbumDetailRoute(
+                                albumId = apiAlbumId,
+                                initialName = trackFromApi?.albumName?.ifBlank { playerState.album } ?: playerState.album,
+                                initialArtist = trackFromApi?.artistLine?.ifBlank { playerState.artist } ?: playerState.artist,
+                                initialCoverUrl = trackFromApi?.imageUrl ?: playerState.coverUrl,
+                            ),
+                        )
+                    } else {
+                        val query = listOf(playerState.album.ifBlank { playerState.title }, playerState.artist)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" ")
+                        val matchedAlbum = libraryRepository.search(query).getOrNull()?.albums?.firstOrNull()
+                        if (matchedAlbum != null) {
+                            navController.navigate(
+                                AlbumDetailRoute(
+                                    albumId = matchedAlbum.id,
+                                    initialName = matchedAlbum.name,
+                                    initialArtist = matchedAlbum.artistLine,
+                                    initialCoverUrl = matchedAlbum.imageUrl,
+                                ),
+                            )
+                        } else {
+                            snackbarHostState.showSnackbar(currentAppStrings.playerTexts.albumOpenFailed)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val motion = MaterialTheme.motionScheme
+    val adaptiveLayout = computeAdaptiveLayout(LocalConfiguration.current.screenWidthDp)
+
+    // Genug Platz am unteren Rand lassen, damit Scroll-Listen nicht hinter Mini-Player + FloatingToolbar verschwinden
+    val bottomOverlayClearance = if (adaptiveLayout.useNavigationRail) {
+        if (playerState.hasTrack) 98.dp else 24.dp
+    } else {
+        if (playerState.hasTrack) 168.dp else 96.dp
+    }
+    val snackbarBottomPadding = if (adaptiveLayout.useNavigationRail) {
+        if (playerState.hasTrack) 86.dp else 12.dp
+    } else {
+        if (playerState.hasTrack) 150.dp else 72.dp
+    }
+
+    val playEpisodeAndRecord: (com.spotify.expressive.domain.model.PodcastEpisode) -> Unit = { episode ->
+        settingsRepository.recordPodcastProgress(
+            id = episode.id,
+            uri = episode.uri,
+            name = episode.name,
+            showId = episode.showId,
+            showName = episode.showName,
+            imageUrl = episode.imageUrl,
+            durationMs = episode.durationMs,
+            resumePositionMs = episode.resumePositionMs.coerceAtLeast(1_000L),
+            fullyPlayed = false,
+        )
+        playerViewModel.playEpisode(episode)
+    }
+    // Ist die Folge schon geladen, pausiert bzw. setzt der Button fort, statt sie neu zu starten
+    val playOrToggleEpisode: (com.spotify.expressive.domain.model.PodcastEpisode) -> Unit = { episode ->
+        if (episode.uri.isNotBlank() && episode.uri == playerState.trackUri) {
+            playerViewModel.togglePlayPause()
+        } else {
+            playEpisodeAndRecord(episode)
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalAdaptiveLayout provides adaptiveLayout,
+        LocalSwipeToQueueHandler provides { req ->
+            playerViewModel.addToQueue(req.uri, req.title)
+        },
+        LocalSongCreditsHandler provides if (songCreditsRepository != null) {
+            { track -> trackForCredits = track }
+        } else null,
+    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) { innerPadding ->
+        // Wir ignorieren top/bottom aus innerPadding absichtlich, da jeder Screen Edge-to-Edge mit eigenen Insets arbeitet
+        val _unused = innerPadding
+
+        val isPureOled = appSettings.themeMode == ThemeMode.OLED_BLACK
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // 120Hz Tiefen-Parallaxe hinter dem Vollbild-Player: reagiert live auf Predictive Back
+                    val depth = (nowPlayingBgDepth * (1f - nowPlayingBackProgress.value)).coerceIn(0f, 1f)
+                    if (depth > 0.001f) {
+                        val bgScale = 1f - 0.045f * depth
+                        scaleX = bgScale
+                        scaleY = bgScale
+                        alpha = 1f - 0.14f * depth
+                        shape = RoundedCornerShape((24f * depth).dp)
+                        clip = true
+                    }
+                }
+                .then(
+                    if (isPureOled) {
+                        Modifier.background(Color.Black)
+                    } else {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f),
+                                    MaterialTheme.colorScheme.background,
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            ),
+                        )
+                    },
+                ),
+        ) {
+            // App-weiter konfigurierbarer Ambient-Blur aus dem aktuellen Album-Cover (im Pure OLED Modus deaktiviert für echtes #000000)
+            if (!isPureOled && appSettings.appBlurEnabled && appSettings.ambientBackgroundBlurDp > 0 && !playerState.coverUrl.isNullOrBlank()) {
+                ArtworkImage(
+                    imageUrl = playerState.coverUrl,
+                    contentDescription = null,
+                    shape = RoundedCornerShape(0.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.25f
+                            scaleY = 1.25f
+                            alpha = 0.24f
+                        }
+                        .blur(appSettings.ambientBackgroundBlurDp.dp),
+                )
+            }
+            Row(modifier = Modifier.fillMaxSize()) {
+            if (adaptiveLayout.useNavigationRail) {
+                ExpressiveNavigationRail(
+                    activeDestination = activeTab,
+                    glassBlurEnabled = appSettings.appBlurEnabled && appSettings.bottomBarGlassBlurDp > 0,
+                    onSelectDestination = { destination ->
+                        isNowPlayingExpanded = false
+                        lastTopLevelTab = destination
+                        navController.popBackStack<DesignStudioRoute>(inclusive = true)
+                        navController.popBackStack<SettingsCategoryRoute>(inclusive = true)
+                        navController.popBackStack<SettingsRoute>(inclusive = true)
+                        navController.popBackStack<PlaylistDetailRoute>(inclusive = true)
+                        navController.popBackStack<ProfileDetailRoute>(inclusive = true)
+                        navController.popBackStack<AlbumDetailRoute>(inclusive = true)
+                        navController.popBackStack<ArtistDiscographyRoute>(inclusive = true)
+                        navController.popBackStack<PodcastShowRoute>(inclusive = true)
+                        navController.popBackStack<SavedEpisodesRoute>(inclusive = true)
+                        navController.navigate(destination.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = false
+                            }
+                            launchSingleTop = true
+                            restoreState = false
+                        }
+                    },
+                    onOpenSettings = { navController.navigate(SettingsRoute) },
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(start = 12.dp, top = 16.dp, bottom = 16.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+            ) {
+            NavHost(
+                navController = navController,
+                startDestination = HomeRoute,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        // 120Hz Zero-Recomposition Predictive Back für Haupt-Tabs (Suche/Bibliothek/Statistiken -> Home)
+                        val p = tabBackProgress.value
+                        if (p > 0.001f) {
+                            val scale = 1f - 0.085f * p
+                            scaleX = scale
+                            scaleY = scale
+                            val dir = if (tabBackEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                            translationX = dir * 32.dp.toPx() * p
+                            alpha = (1f - 0.18f * p).coerceIn(0f, 1f)
+                            shape = RoundedCornerShape((28f * p).dp)
+                            clip = true
+                        }
+                    },
+                enterTransition = {
+                    val isTabSwitch = initialState.destination.isTopLevelTabRoute() &&
+                        targetState.destination.isTopLevelTabRoute()
+                    if (isTabSwitch) {
+                        fadeIn(animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing),
+                                initialScale = 0.96f,
+                            )
+                    } else {
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                            initialOffsetX = { fullWidth -> (fullWidth * 0.14f).toInt() },
+                        ) + scaleIn(
+                            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                            initialScale = 0.96f,
+                        ) + fadeIn(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing))
+                    }
+                },
+                exitTransition = {
+                    val isTabSwitch = initialState.destination.isTopLevelTabRoute() &&
+                        targetState.destination.isTopLevelTabRoute()
+                    if (isTabSwitch) {
+                        fadeOut(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)) +
+                            scaleOut(
+                                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                                targetScale = 0.98f,
+                            )
+                    } else {
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> -(fullWidth * 0.06f).toInt() },
+                        ) + scaleOut(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            targetScale = 0.96f,
+                        ) + fadeOut(
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                            targetAlpha = 0.78f,
+                        )
+                    }
+                },
+                popEnterTransition = {
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing),
+                        initialOffsetX = { fullWidth -> -(fullWidth * 0.08f).toInt() },
+                    ) + scaleIn(
+                        animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing),
+                        initialScale = 0.95f,
+                    ) + fadeIn(
+                        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                        initialAlpha = 0.65f,
+                    )
+                },
+                popExitTransition = {
+                    slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        targetOffsetX = { fullWidth -> (fullWidth * 0.22f).toInt() },
+                    ) + scaleOut(
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        targetScale = 0.91f,
+                    ) + fadeOut(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing))
+                },
+                // Android 17 / Navigation Compose 2.10 Predictive Back:
+                // Explizit gesetzt (statt DefaultNavTransitions scaleOut(0.7f)), richtungsabhängig nach Wischkante & knackig schnell!
+                predictivePopEnterTransition = { swipeEdge ->
+                    val fromRightEdge = swipeEdge == BackEventCompat.EDGE_RIGHT
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                        initialOffsetX = { fullWidth ->
+                            val shift = (fullWidth * 0.08f).toInt()
+                            if (fromRightEdge) shift else -shift
+                        },
+                    ) + scaleIn(
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                        initialScale = 0.95f,
+                    ) + fadeIn(
+                        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                        initialAlpha = 0.65f,
+                    )
+                },
+                predictivePopExitTransition = { swipeEdge ->
+                    val fromRightEdge = swipeEdge == BackEventCompat.EDGE_RIGHT
+                    slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        targetOffsetX = { fullWidth ->
+                            val shift = (fullWidth * 0.24f).toInt()
+                            if (fromRightEdge) -shift else shift
+                        },
+                    ) + scaleOut(
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        targetScale = 0.90f,
+                        transformOrigin = TransformOrigin(if (fromRightEdge) 0.18f else 0.82f, 0.5f),
+                    ) + fadeOut(animationSpec = tween(durationMillis = 155, easing = FastOutSlowInEasing))
+                },
+            ) {
+                composable<HomeRoute> {
+                    val homeViewModel: HomeViewModel = viewModel(
+                        factory = HomeViewModel.factory(libraryRepository, settingsRepository),
+                    )
+                    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+
+                    HomeScreen(
+                        uiState = homeState,
+                        currentPlayingTrackUri = playerState.trackUri,
+                        isPlaying = !playerState.isPaused,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onPlayTrack = { track, queue ->
+                            val startIndex = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+                            playerViewModel.playTracks(queue, startIndex)
+                        },
+                        onToggleLike = homeViewModel::toggleLike,
+                        onOpenPlaylist = { playlist ->
+                            navController.navigate(
+                                PlaylistDetailRoute(
+                                    playlistId = playlist.id,
+                                    initialName = playlist.name,
+                                    initialCoverUrl = playlist.imageUrl,
+                                ),
+                            )
+                        },
+                        onPlayPlaylist = { playlist ->
+                            settingsRepository.recordPlaylistPlayed(playlist.id)
+                            playerViewModel.playContext(contextUri = playlist.uri)
+                        },
+                        onOpenLikedSongs = {
+                            navController.navigate(
+                                PlaylistDetailRoute(
+                                    playlistId = PlaylistDetailRoute.LIKED_SONGS_ID,
+                                    initialName = currentAppStrings.likedSongs,
+                                ),
+                            )
+                        },
+                        onOpenSettings = {
+                            navController.navigate(SettingsRoute)
+                        },
+                        onRefresh = { homeViewModel.refresh(isUserRefresh = true) },
+                        onOpenDiagnostics = onOpenDiagnostics,
+                        onLogout = { showLogoutConfirm = true },
+                        onAddToPlaylist = { trackToAddToPlaylist = it },
+                        onPlayEpisode = playOrToggleEpisode,
+                        onOpenShow = { show ->
+                            navController.navigate(
+                                PodcastShowRoute(
+                                    showId = show.id,
+                                    initialName = show.name,
+                                    initialCoverUrl = show.imageUrl,
+                                )
+                            )
+                        },
+                        onSelectFilterTab = homeViewModel::setSelectedTab,
+                        onToggleSaveEpisode = homeViewModel::toggleSaveEpisode,
+                        onSeekToMs = playerViewModel::seekToMs,
+                        onToggleFollowShow = homeViewModel::toggleFollowShow,
+                        onCheckForUpdates = { updateManager?.openAvailableUpdateOrCheck() },
+                        isUpdateAvailable = hasAvailableUpdate,
+                        needsRemoteAuthorization = needsRemoteAuthorization && !isRemoteConnected,
+                        isRemoteConnecting = isRemoteConnecting,
+                        onAuthorizeRemote = handleAuthorizeAppRemote,
+                        onOpenOfficialSpotify = handleOpenOfficialSpotify,
+                        onAddToQueue = { track -> playerViewModel.addToQueue(track.uri, track.name, track) },
+                        onPlaySmartMix = { mix, shuffle ->
+                            if (mix.tracks.isNotEmpty()) {
+                                val startIdx = if (shuffle) mix.tracks.indices.random() else 0
+                                playerViewModel.playTracks(mix.tracks, startIndex = startIdx, shuffle = shuffle)
+                            }
+                        },
+                        onPlaySmartMixTrack = { mix, _, index ->
+                            playerViewModel.playTracks(mix.tracks, startIndex = index, shuffle = false)
+                        },
+                        onSaveSmartMixAsPlaylist = { mix, onDone ->
+                            homeViewModel.saveSmartMixAsPlaylist(
+                                mix = mix,
+                                onSaved = { created ->
+                                    onDone()
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(currentAppStrings.playerTexts.savedAsSpotifyPlaylist.fill("name" to created.name))
+                                    }
+                                },
+                                onError = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                },
+                            )
+                        },
+                        onPlayPodcastQueue = { episodes ->
+                            if (episodes.isNotEmpty()) {
+                                playEpisodeAndRecord(episodes.first())
+                                episodes.drop(1).forEach { ep ->
+                                    playerViewModel.addToQueue(ep.uri, ep.name)
+                                }
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(currentAppStrings.playerTexts.continueQueueStarted.fill("count" to episodes.size))
+                                }
+                            }
+                        },
+                        onRemovePodcastFromQueue = { ep ->
+                            settingsRepository.removePodcastProgress(ep.uri)
+                        },
+                        onMoveSection = homeViewModel::moveSection,
+                        onResetSectionOrder = homeViewModel::resetSectionOrder,
+                    )
+                }
+
+                composable<SearchRoute> {
+                    val searchViewModel: SearchViewModel = viewModel(
+                        factory = SearchViewModel.factory(libraryRepository, searchHistoryRepository),
+                    )
+                    val searchState by searchViewModel.uiState.collectAsStateWithLifecycle()
+                    val searchHistory by searchViewModel.searchHistory.collectAsStateWithLifecycle()
+
+                    SearchScreen(
+                        uiState = searchState,
+                        searchHistory = searchHistory,
+                        currentPlayingTrackUri = playerState.trackUri,
+                        isPlaying = !playerState.isPaused,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onQueryChange = searchViewModel::onQueryChange,
+                        onClearQuery = searchViewModel::clearQuery,
+                        onSelectHistoryQuery = { query -> searchViewModel.onQueryChange(query) },
+                        onRemoveHistoryQuery = searchViewModel::removeHistoryQuery,
+                        onClearHistory = searchViewModel::clearHistory,
+                        onRefresh = searchViewModel::refresh,
+                        onPlayTrack = { track, tracks ->
+                            val idx = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+                            playerViewModel.playTracks(tracks, idx)
+                        },
+                        onToggleLike = searchViewModel::toggleLike,
+                        onOpenArtist = { artist ->
+                            navController.navigate(
+                                ProfileDetailRoute(
+                                    profileId = artist.id,
+                                    profileType = artist.type.name,
+                                    initialName = artist.name,
+                                    initialSubtitle = artist.subtitle,
+                                    initialImageUrl = artist.imageUrl,
+                                ),
+                            )
+                        },
+                        onPlayAlbum = { album ->
+                            playerViewModel.playContext(contextUri = album.uri)
+                        },
+                        onPlayPlaylist = { playlist ->
+                            settingsRepository.recordPlaylistPlayed(playlist.id)
+                            playerViewModel.playContext(contextUri = playlist.uri)
+                        },
+                        onOpenPlaylist = { playlist ->
+                            navController.navigate(
+                                PlaylistDetailRoute(
+                                    playlistId = playlist.id,
+                                    initialName = playlist.name,
+                                    initialCoverUrl = playlist.imageUrl,
+                                ),
+                            )
+                        },
+                        onAddToPlaylist = { trackToAddToPlaylist = it },
+                        onPlayEpisode = playOrToggleEpisode,
+                        onOpenPodcastShow = { show ->
+                            navController.navigate(
+                                PodcastShowRoute(
+                                    showId = show.id,
+                                    initialName = show.name,
+                                    initialCoverUrl = show.imageUrl,
+                                )
+                            )
+                        },
+                        onSeekToMs = playerViewModel::seekToMs,
+                        onToggleSaveEpisode = searchViewModel::toggleSaveEpisode,
+                        onSelectFilter = searchViewModel::setFilter,
+                        onToggleLibraryOnly = searchViewModel::toggleLibraryOnlyMode,
+                        onShowMessage = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
+                    )
+                }
+
+                composable<LibraryRoute> {
+                    val libraryViewModel: LibraryViewModel = viewModel(
+                        factory = LibraryViewModel.factory(
+                            libraryRepository = libraryRepository,
+                            settingsRepository = settingsRepository,
+                            listeningHistoryRepository = listeningHistoryRepository,
+                        ),
+                    )
+                    val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+                    var tabletPlaylistId by rememberSaveable { mutableStateOf(PlaylistDetailRoute.LIKED_SONGS_ID) }
+                    var tabletPlaylistName by rememberSaveable { mutableStateOf(currentAppStrings.likedSongs) }
+                    var tabletPlaylistCover by rememberSaveable { mutableStateOf<String?>(null) }
+
+                    val libraryContent: @Composable (Modifier, Int, String?) -> Unit = { paneMod, cols, activeSelId ->
+                        LibraryScreen(
+                            uiState = libraryState,
+                            bottomContentPadding = bottomOverlayClearance,
+                            gridColumns = cols,
+                            selectedDetailId = activeSelId,
+                            onOpenLikedSongs = {
+                                if (adaptiveLayout.useTwoPaneDetail) {
+                                    tabletPlaylistId = PlaylistDetailRoute.LIKED_SONGS_ID
+                                    tabletPlaylistName = currentAppStrings.likedSongs
+                                    tabletPlaylistCover = null
+                                } else {
+                                    navController.navigate(
+                                        PlaylistDetailRoute(
+                                            playlistId = PlaylistDetailRoute.LIKED_SONGS_ID,
+                                            initialName = currentAppStrings.likedSongs,
+                                        ),
+                                    )
+                                }
+                            },
+                            onPlayLikedSongs = { tracks, shuffle ->
+                                val startIdx = if (shuffle && tracks.isNotEmpty()) tracks.indices.random() else 0
+                                playerViewModel.playTracks(tracks, startIndex = startIdx, shuffle = shuffle)
+                            },
+                            onOpenPlaylist = { playlist ->
+                                if (adaptiveLayout.useTwoPaneDetail) {
+                                    tabletPlaylistId = playlist.id
+                                    tabletPlaylistName = playlist.name
+                                    tabletPlaylistCover = playlist.imageUrl
+                                } else {
+                                    navController.navigate(
+                                        PlaylistDetailRoute(
+                                            playlistId = playlist.id,
+                                            initialName = playlist.name,
+                                            initialCoverUrl = playlist.imageUrl,
+                                        ),
+                                    )
+                                }
+                            },
+                            onPlayPlaylist = { playlist ->
+                                settingsRepository.recordPlaylistPlayed(playlist.id)
+                                playerViewModel.playContext(contextUri = playlist.uri)
+                            },
+                            onOpenProfile = { profile ->
+                                navController.navigate(
+                                    ProfileDetailRoute(
+                                        profileId = profile.id,
+                                        profileType = profile.type.name,
+                                        initialName = profile.name,
+                                        initialSubtitle = profile.subtitle,
+                                        initialImageUrl = profile.imageUrl,
+                                    ),
+                                )
+                            },
+                            onSortOptionChange = libraryViewModel::setSortOption,
+                            onRefresh = { libraryViewModel.refresh(isUserRefresh = true) },
+                            onMoveSection = libraryViewModel::moveSection,
+                            onResetSectionOrder = libraryViewModel::resetSectionOrder,
+                            onOpenSavedEpisodes = {
+                                navController.navigate(SavedEpisodesRoute)
+                            },
+                            onSelectFilterTab = libraryViewModel::setSelectedTab,
+                            onOpenPodcastShow = { show ->
+                                navController.navigate(
+                                    PodcastShowRoute(
+                                        showId = show.id,
+                                        initialName = show.name,
+                                        initialCoverUrl = show.imageUrl,
+                                    ),
+                                )
+                            },
+                            onPlayEpisode = playOrToggleEpisode,
+                            onSeekToMs = playerViewModel::seekToMs,
+                            onToggleSaveEpisode = libraryViewModel::toggleSaveEpisode,
+                            onCreatePlaylist = { name, description, isPublic, onDone ->
+                                libraryViewModel.createPlaylist(
+                                    name = name,
+                                    description = description,
+                                    isPublic = isPublic,
+                                    onCreated = { created ->
+                                        onDone()
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(currentAppStrings.playerTexts.playlistCreated)
+                                        }
+                                        if (adaptiveLayout.useTwoPaneDetail) {
+                                            tabletPlaylistId = created.id
+                                            tabletPlaylistName = created.name
+                                            tabletPlaylistCover = created.imageUrl
+                                        } else {
+                                            navController.navigate(
+                                                PlaylistDetailRoute(
+                                                    playlistId = created.id,
+                                                    initialName = created.name,
+                                                    initialCoverUrl = created.imageUrl,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                )
+                            },
+                            onClearCreatePlaylistError = libraryViewModel::clearCreatePlaylistError,
+                            onReAuthenticate = onReAuthenticate,
+                            onToggleViewMode = libraryViewModel::toggleViewMode,
+                            onSearchQueryChange = libraryViewModel::setSearchQuery,
+                            onTogglePinPlaylist = libraryViewModel::togglePinPlaylist,
+                            onOpenFolder = libraryViewModel::openFolder,
+                            onCreateFolder = libraryViewModel::createFolder,
+                            onRenameFolder = libraryViewModel::renameFolder,
+                            onDeleteFolder = libraryViewModel::deleteFolder,
+                            onAssignPlaylistToFolder = libraryViewModel::assignPlaylistToFolder,
+                            onTogglePlaylistInFolder = libraryViewModel::togglePlaylistInFolder,
+                            modifier = paneMod,
+                        )
+                    }
+
+                    if (adaptiveLayout.useTwoPaneDetail) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            libraryContent(Modifier.weight(0.44f), 2, tabletPlaylistId)
+                            VerticalDivider(
+                                modifier = Modifier.width(1.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                            )
+                            Box(modifier = Modifier.weight(0.56f).fillMaxSize()) {
+                                PlaylistDetailRouteContent(
+                                    route = PlaylistDetailRoute(
+                                        playlistId = tabletPlaylistId,
+                                        initialName = tabletPlaylistName,
+                                        initialCoverUrl = tabletPlaylistCover,
+                                    ),
+                                    libraryRepository = libraryRepository,
+                                    settingsRepository = settingsRepository,
+                                    playerViewModel = playerViewModel,
+                                    playerState = playerState,
+                                    bottomContentPadding = bottomOverlayClearance,
+                                    context = context,
+                                    scope = scope,
+                                    snackbarHostState = snackbarHostState,
+                                    showBackButton = false,
+                                    onBack = {},
+                                    onNavigatePlaylist = { r ->
+                                        tabletPlaylistId = r.playlistId
+                                        tabletPlaylistName = r.initialName
+                                        tabletPlaylistCover = r.initialCoverUrl
+                                    },
+                                    onAddToPlaylist = { trackToAddToPlaylist = it },
+                                    onReAuthenticate = onReAuthenticate,
+                                    listeningHistoryRepository = listeningHistoryRepository,
+                                )
+                            }
+                        }
+                    } else {
+                        libraryContent(Modifier.fillMaxSize(), adaptiveLayout.libraryGridColumns, null)
+                    }
+                }
+
+                composable<ProfileDetailRoute> { entry ->
+                    val route = entry.toRoute<ProfileDetailRoute>()
+                    val profileViewModel: ProfileDetailViewModel = viewModel(
+                        key = "profile_detail_${route.profileType}_${route.profileId}",
+                        factory = ProfileDetailViewModel.factory(route, libraryRepository),
+                    )
+                    val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
+
+                    ProfileDetailScreen(
+                        uiState = profileState,
+                        currentPlayingTrackUri = playerState.trackUri,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onBack = { navController.popBackStack() },
+                        onToggleFollow = profileViewModel::toggleFollow,
+                        onPlayAll = { shuffle ->
+                            if (profileState.topTracks.isNotEmpty()) {
+                                val startIdx = if (shuffle) profileState.topTracks.indices.random() else 0
+                                playerViewModel.playTracks(profileState.topTracks, startIndex = startIdx, shuffle = shuffle)
+                            } else if (profileState.playlists.isNotEmpty()) {
+                                playerViewModel.playContext(
+                                    contextUri = profileState.playlists.first().uri,
+                                    shuffle = shuffle,
+                                )
+                            } else if (profileState.uri.startsWith("spotify:artist:")) {
+                                playerViewModel.playContext(contextUri = profileState.uri, shuffle = shuffle)
+                            }
+                        },
+                        onPlayTrackAtIndex = { _, index ->
+                            playerViewModel.playTracks(profileState.topTracks, startIndex = index, shuffle = false)
+                        },
+                        onPlayCustomTracks = { tracks, index ->
+                            playerViewModel.playTracks(tracks, startIndex = index, shuffle = false)
+                        },
+                        onToggleLike = profileViewModel::toggleLike,
+                        onOpenPlaylist = { playlist ->
+                            navController.navigate(
+                                PlaylistDetailRoute(
+                                    playlistId = playlist.id,
+                                    initialName = playlist.name,
+                                    initialCoverUrl = playlist.imageUrl,
+                                ),
+                            )
+                        },
+                        onPlayPlaylist = { playlist ->
+                            settingsRepository.recordPlaylistPlayed(playlist.id)
+                            playerViewModel.playContext(contextUri = playlist.uri)
+                        },
+                        onPlayAlbum = { album ->
+                            playerViewModel.playContext(contextUri = album.uri)
+                        },
+                        onOpenAlbum = { album ->
+                            navController.navigate(
+                                AlbumDetailRoute(
+                                    albumId = album.id,
+                                    initialName = album.name,
+                                    initialArtist = album.artistLine,
+                                    initialCoverUrl = album.imageUrl,
+                                ),
+                            )
+                        },
+                        onOpenDiscography = {
+                            navController.navigate(
+                                ArtistDiscographyRoute(
+                                    artistId = profileState.profileId,
+                                    artistName = profileState.name,
+                                    artistImageUrl = profileState.imageUrl,
+                                ),
+                            )
+                        },
+                        onOpenProfile = { relatedProfile ->
+                            navController.navigate(
+                                ProfileDetailRoute(
+                                    profileId = relatedProfile.id,
+                                    profileType = relatedProfile.type.name,
+                                    initialName = relatedProfile.name,
+                                    initialSubtitle = relatedProfile.subtitle,
+                                    initialImageUrl = relatedProfile.imageUrl,
+                                ),
+                            )
+                        },
+                        onRetry = profileViewModel::load,
+                        onAddToPlaylist = { trackToAddToPlaylist = it },
+                    )
+                }
+
+                composable<AlbumDetailRoute> { entry ->
+                    val route = entry.toRoute<AlbumDetailRoute>()
+                    val albumViewModel: AlbumDetailViewModel = viewModel(
+                        key = "album_detail_${route.albumId}",
+                        factory = AlbumDetailViewModel.factory(route, libraryRepository),
+                    )
+                    val albumState by albumViewModel.uiState.collectAsStateWithLifecycle()
+
+                    AlbumScreen(
+                        uiState = albumState,
+                        currentPlayingTrackUri = playerState.trackUri,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onBack = { navController.popBackStack() },
+                        onPlayAll = { shuffle ->
+                            val albumUri = albumState.album?.uri
+                            val tracks = albumState.tracks
+                            if (albumUri != null) {
+                                playerViewModel.playContext(
+                                    contextUri = albumUri,
+                                    index = if (shuffle) null else 0,
+                                    shuffle = shuffle,
+                                    tracks = tracks,
+                                    isCompleteTrackList = tracks.size >= (albumState.album?.totalTracks ?: 0),
+                                )
+                            } else if (tracks.isNotEmpty()) {
+                                val startIdx = if (shuffle) tracks.indices.random() else 0
+                                playerViewModel.playTracks(tracks, startIndex = startIdx, shuffle = shuffle)
+                            }
+                        },
+                        onPlayTrackAtIndex = { track, index ->
+                            val albumUri = albumState.album?.uri
+                            val tracks = albumState.tracks
+                            if (albumUri != null && tracks.isNotEmpty()) {
+                                playerViewModel.playContext(
+                                    contextUri = albumUri,
+                                    trackUri = track.uri,
+                                    index = index,
+                                    shuffle = false,
+                                    tracks = tracks,
+                                    isCompleteTrackList = tracks.size >= (albumState.album?.totalTracks ?: 0),
+                                )
+                            } else if (tracks.isNotEmpty()) {
+                                playerViewModel.playTracks(tracks, startIndex = index, shuffle = false)
+                            }
+                        },
+                        onToggleLike = albumViewModel::toggleLike,
+                        onOpenArtist = { artistRef -> openArtistRef(artistRef) },
+                        onAddToPlaylist = { trackToAddToPlaylist = it },
+                        onRefresh = albumViewModel::refresh,
+                        onRetry = albumViewModel::load,
+                    )
+                }
+
+                composable<ArtistDiscographyRoute> { entry ->
+                    val route = entry.toRoute<ArtistDiscographyRoute>()
+                    val discographyViewModel: ArtistDiscographyViewModel = viewModel(
+                        key = "artist_discography_${route.artistId}",
+                        factory = ArtistDiscographyViewModel.factory(route, libraryRepository),
+                    )
+                    val discographyState by discographyViewModel.uiState.collectAsStateWithLifecycle()
+
+                    ArtistDiscographyScreen(
+                        uiState = discographyState,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onBack = { navController.popBackStack() },
+                        onSelectFilter = discographyViewModel::selectFilter,
+                        onOpenAlbum = { album ->
+                            navController.navigate(
+                                AlbumDetailRoute(
+                                    albumId = album.id,
+                                    initialName = album.name,
+                                    initialArtist = album.artistLine,
+                                    initialCoverUrl = album.imageUrl,
+                                ),
+                            )
+                        },
+                        onPlayAlbum = { album ->
+                            playerViewModel.playContext(contextUri = album.uri)
+                        },
+                        onRefresh = discographyViewModel::refresh,
+                    )
+                }
+
+                composable<SettingsRoute> {
+                    if (adaptiveLayout.useTwoPaneDetail) {
+                        SettingsTwoPaneHost(
+                            settings = appSettings,
+                            settingsRepository = settingsRepository,
+                            playerState = playerState,
+                            isRemoteConnected = isRemoteConnected,
+                            needsRemoteAuthorization = needsRemoteAuthorization,
+                            bottomContentPadding = bottomOverlayClearance,
+                            onBack = { navController.popBackStack() },
+                            onReconnectRemote = handleReconnectAppRemote,
+                            onAuthorizeRemote = handleAuthorizeAppRemote,
+                            onOpenDiagnostics = onOpenDiagnostics,
+                            onLogout = { showLogoutConfirm = true },
+                            onCheckForUpdates = { updateManager?.checkForUpdates(silent = false) },
+                            onOpenEqualizer = { showEqualizerSheet = true },
+                            onOpenWhatsNew = { changelogManager?.openWhatsNewManually() },
+                            onOpenMusicAlarm = if (musicAlarmManager != null) {
+                                { showMusicAlarmSheet = true }
+                            } else null,
+                            musicAlarmSummary = if (alarmConfig.enabled) {
+                                String.format(Locale.US, "%02d:%02d", alarmConfig.hour, alarmConfig.minute)
+                            } else {
+                                LocalAppStrings.current.playerTexts.alarmOff
+                            },
+                            onTogglePodcastNotifications = { enabled ->
+                                podcastEpisodeMonitor?.syncBackgroundSchedule(enabled)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (enabled) currentAppStrings.playerTexts.podcastNotificationsOn
+                                        else currentAppStrings.playerTexts.podcastNotificationsOff,
+                                    )
+                                }
+                            },
+                            onCheckPodcastsNow = if (podcastEpisodeMonitor != null) {
+                                {
+                                    scope.launch {
+                                        podcastEpisodeMonitor.checkForNewEpisodes(postNotifications = true)
+                                            .onSuccess { newEps ->
+                                                val msg = if (newEps.isEmpty()) currentAppStrings.playerTexts.noNewEpisodes
+                                                else currentAppStrings.playerTexts.newEpisodesFound(newEps.size)
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                            .onFailure { err ->
+                                                snackbarHostState.showSnackbar(currentAppStrings.playerTexts.checkFailed.fill("error" to currentAppStrings.errorReason(err)))
+                                            }
+                                    }
+                                }
+                            } else null,
+                            onShowMessage = { msg ->
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(msg)
+                                }
+                            },
+                        )
+                    } else {
+                        SettingsScreen(
+                            settings = appSettings,
+                            isRemoteConnected = isRemoteConnected,
+                            needsRemoteAuthorization = needsRemoteAuthorization,
+                            bottomContentPadding = bottomOverlayClearance,
+                            onBack = { navController.popBackStack() },
+                            onOpenDesignStudio = { navController.navigate(DesignStudioRoute) },
+                            onOpenCategory = { category ->
+                                navController.navigate(SettingsCategoryRoute(category.id))
+                            },
+                            onSelectLanguage = settingsRepository::setAppLanguage,
+                        )
+                    }
+                }
+
+                composable<SettingsCategoryRoute> { entry ->
+                    val route = entry.toRoute<SettingsCategoryRoute>()
+                    val category = SettingsCategory.fromId(route.categoryId)
+                    SettingsCategoryScreen(
+                        category = category,
+                        settings = appSettings,
+                        settingsRepository = settingsRepository,
+                        isRemoteConnected = isRemoteConnected,
+                        needsRemoteAuthorization = needsRemoteAuthorization,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onBack = { navController.popBackStack() },
+                        onReconnectRemote = handleReconnectAppRemote,
+                        onAuthorizeRemote = handleAuthorizeAppRemote,
+                        onOpenDiagnostics = onOpenDiagnostics,
+                        onLogout = { showLogoutConfirm = true },
+                        onCheckForUpdates = { updateManager?.checkForUpdates(silent = false) },
+                        onOpenEqualizer = { showEqualizerSheet = true },
+                        onOpenWhatsNew = { changelogManager?.openWhatsNewManually() },
+                        onOpenMusicAlarm = if (musicAlarmManager != null) {
+                            { showMusicAlarmSheet = true }
+                        } else null,
+                        musicAlarmSummary = if (alarmConfig.enabled) {
+                            String.format(Locale.US, "%02d:%02d", alarmConfig.hour, alarmConfig.minute)
+                        } else {
+                            LocalAppStrings.current.playerTexts.alarmOff
+                        },
+                        onTogglePodcastNotifications = { enabled ->
+                            podcastEpisodeMonitor?.syncBackgroundSchedule(enabled)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (enabled) currentAppStrings.playerTexts.podcastNotificationsOn
+                                    else currentAppStrings.playerTexts.podcastNotificationsOff,
+                                )
+                            }
+                        },
+                        onCheckPodcastsNow = if (podcastEpisodeMonitor != null) {
+                            {
+                                scope.launch {
+                                    podcastEpisodeMonitor.checkForNewEpisodes(postNotifications = true)
+                                        .onSuccess { newEps ->
+                                            val msg = if (newEps.isEmpty()) currentAppStrings.playerTexts.noNewEpisodes
+                                            else currentAppStrings.playerTexts.newEpisodesFound(newEps.size)
+                                            snackbarHostState.showSnackbar(msg)
+                                        }
+                                        .onFailure { err ->
+                                            snackbarHostState.showSnackbar(currentAppStrings.playerTexts.checkFailed.fill("error" to currentAppStrings.errorReason(err)))
+                                        }
+                                }
+                            }
+                        } else null,
+                    )
+                }
+
+                composable<DesignStudioRoute> {
+                    DesignStudioScreen(
+                        settings = appSettings,
+                        settingsRepository = settingsRepository,
+                        playerState = playerState,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onBack = { navController.popBackStack() },
+                        onShowMessage = { msg ->
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(msg)
+                            }
+                        },
+                    )
+                }
+
+                composable<StatsRoute> {
+                    val statsViewModel: StatsViewModel = viewModel(
+                        factory = StatsViewModel.factory(libraryRepository, listeningHistoryRepository),
+                    )
+                    val statsState by statsViewModel.uiState.collectAsStateWithLifecycle()
+
+                    StatsScreen(
+                        uiState = statsState,
+                        currentPlayingTrackUri = playerState.trackUri,
+                        onSelectTimeRange = statsViewModel::selectTimeRange,
+                        onSelectRankingTab = statsViewModel::selectRankingTab,
+                        onRefresh = statsViewModel::refresh,
+                        onPlayTrack = { _, tracks, idx ->
+                            playerViewModel.playTracks(tracks, startIndex = idx, shuffle = false)
+                        },
+                        onPlayAllTopTracks = { tracks ->
+                            playerViewModel.playTracks(tracks, startIndex = 0, shuffle = false)
+                        },
+                        onOpenArtist = { artist ->
+                            navController.navigate(
+                                ProfileDetailRoute(
+                                    profileId = artist.id,
+                                    profileType = artist.type.name,
+                                    initialName = artist.name,
+                                    initialSubtitle = artist.subtitle,
+                                    initialImageUrl = artist.imageUrl,
+                                ),
+                            )
+                        },
+                        onAddToPlaylist = { trackToAddToPlaylist = it },
+                        onShareWeeklyRecap = { recap, coverUrl ->
+                            scope.launch {
+                                ShareCardGenerator.shareWeeklyRecapCard(
+                                    context = context,
+                                    recap = recap,
+                                    topTrackCoverUrl = coverUrl,
+                                    onResult = { res ->
+                                        res.onFailure { err ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(currentAppStrings.playerTexts.shareCardFailed.fill("error" to err.message))
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        },
+                        bottomContentPadding = PaddingValues(bottom = bottomOverlayClearance),
+                    )
+                }
+
+                composable<PlaylistDetailRoute> { entry ->
+                    val route = entry.toRoute<PlaylistDetailRoute>()
+                    PlaylistDetailRouteContent(
+                        route = route,
+                        libraryRepository = libraryRepository,
+                        settingsRepository = settingsRepository,
+                        playerViewModel = playerViewModel,
+                        playerState = playerState,
+                        bottomContentPadding = bottomOverlayClearance,
+                        context = context,
+                        scope = scope,
+                        snackbarHostState = snackbarHostState,
+                        showBackButton = true,
+                        onBack = { navController.popBackStack() },
+                        onNavigatePlaylist = { r -> navController.navigate(r) },
+                        onAddToPlaylist = { trackToAddToPlaylist = it },
+                        onReAuthenticate = onReAuthenticate,
+                        listeningHistoryRepository = listeningHistoryRepository,
+                    )
+                }
+
+                composable<PodcastShowRoute> { entry ->
+                    val route = entry.toRoute<PodcastShowRoute>()
+                    val showViewModel: PodcastShowViewModel = viewModel(
+                        key = "podcast_show_${route.showId}",
+                        factory = PodcastShowViewModel.factory(route, libraryRepository),
+                    )
+                    val showState by showViewModel.uiState.collectAsStateWithLifecycle()
+
+                    PodcastShowScreen(
+                        uiState = showState,
+                        currentPlayingEpisodeUri = playerState.trackUri,
+                        isPlaying = !playerState.isPaused,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onBack = { navController.popBackStack() },
+                        onPlayEpisode = playOrToggleEpisode,
+                        onToggleFollow = showViewModel::toggleFollow,
+                        onToggleSaveEpisode = showViewModel::toggleSaveEpisode,
+                        onSortOptionChange = showViewModel::setSortOption,
+                        onRetry = showViewModel::load,
+                        onSeekToMs = playerViewModel::seekToMs,
+                        onShowMessage = { msg ->
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(msg)
+                            }
+                        },
+                    )
+                }
+
+                composable<SavedEpisodesRoute> {
+                    val savedEpisodesViewModel: SavedEpisodesViewModel = viewModel(
+                        factory = SavedEpisodesViewModel.factory(libraryRepository),
+                    )
+                    val savedEpisodesState by savedEpisodesViewModel.uiState.collectAsStateWithLifecycle()
+
+                    SavedEpisodesScreen(
+                        uiState = savedEpisodesState,
+                        currentPlayingTrackUri = playerState.trackUri,
+                        isPlaying = !playerState.isPaused,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onBack = { navController.popBackStack() },
+                        onPlayEpisode = playOrToggleEpisode,
+                        onPlayAll = { shuffle ->
+                            if (savedEpisodesState.episodes.isNotEmpty()) {
+                                val target = if (shuffle) savedEpisodesState.episodes.random() else savedEpisodesState.episodes.first()
+                                playerViewModel.playEpisode(target)
+                            }
+                        },
+                        onToggleSaveEpisode = savedEpisodesViewModel::toggleSaveEpisode,
+                        onOpenShow = { show ->
+                            navController.navigate(
+                                PodcastShowRoute(
+                                    showId = show.id,
+                                    initialName = show.name,
+                                    initialCoverUrl = show.imageUrl,
+                                )
+                            )
+                        },
+                        onSeekToMs = playerViewModel::seekToMs,
+                        onRetry = savedEpisodesViewModel::load,
+                    )
+                }
+            }
+
+            // Strikte Rücksprung-Hierarchie Stufe 5 (NACH NavHost registriert, damit deterministisch):
+            // Auf Haupt-Tabs abseits von Home (Suche, Bibliothek, Statistiken) folgt die Karte 1:1 dem Finger
+            // und wechselt beim Loslassen federnd zurück auf Home; auf Home ist KEIN BackHandler aktiv (Android 17 Predictive Back).
+            PredictiveBackHandler(
+                enabled = !isDeskModeActive &&
+                    !isNowPlayingExpanded &&
+                    !hasAnyModalOpen &&
+                    !isOnSubRoute &&
+                    activeTab != TopLevelDestination.HOME,
+            ) { progress ->
+                try {
+                    progress.collect { backEvent ->
+                        tabBackEdge = backEvent.swipeEdge
+                        tabBackProgress.snapTo(backEvent.progress)
+                    }
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                    lastTopLevelTab = TopLevelDestination.HOME
+                    navController.navigate(HomeRoute) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            inclusive = false
+                            saveState = false
+                        }
+                        launchSingleTop = true
+                        restoreState = false
+                    }
+                    scope.launch {
+                        tabBackProgress.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.86f,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        )
+                    }
+                } catch (_: CancellationException) {
+                    tabBackProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.76f,
+                            stiffness = 580f,
+                        ),
+                    )
+                }
+            }
+
+            // Schwebende Expressive-Leiste am unteren Bildschirmrand (Mini-Player + optional FloatingToolbar auf Compact)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(if (adaptiveLayout.useNavigationRail) Modifier.widthIn(max = 560.dp) else Modifier)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AnimatedVisibility(
+                    visible = playerState.hasTrack && !isNowPlayingExpanded,
+                    enter = slideInVertically(
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                        initialOffsetY = { it },
+                    ) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = slideOutVertically(
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                        targetOffsetY = { it },
+                    ) + fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                ) {
+                    MiniPlayerBar(
+                        playerState = playerState,
+                        livePositionMsFlow = playerViewModel.livePositionMs,
+                        isLiked = if (playerState.isPodcastEpisode) isCurrentEpisodeSaved else isCurrentTrackLiked,
+                        onExpand = {
+                            scope.launch { nowPlayingBackProgress.snapTo(0f) }
+                            nowPlayingOpenCount++
+                            isNowPlayingExpanded = true
+                        },
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onToggleLike = if (playerState.isPodcastEpisode) {
+                            playerViewModel::toggleCurrentEpisodeSaved
+                        } else {
+                            playerViewModel::toggleCurrentTrackLike
+                        },
+                        onSkipNext = playerViewModel::skipNext,
+                        onSkipPrevious = playerViewModel::skipPrevious,
+                        onOpenQueue = { showQueueSheet = true },
+                    )
+                }
+
+                if (!adaptiveLayout.useNavigationRail) {
+                ExpressiveBottomFloatingToolbar(
+                    activeDestination = activeTab,
+                    glassBlurEnabled = appSettings.appBlurEnabled && appSettings.bottomBarGlassBlurDp > 0,
+                    onSelectDestination = { destination ->
+                        isNowPlayingExpanded = false
+                        lastTopLevelTab = destination
+                        navController.popBackStack<DesignStudioRoute>(inclusive = true)
+                        navController.popBackStack<SettingsCategoryRoute>(inclusive = true)
+                        navController.popBackStack<SettingsRoute>(inclusive = true)
+                        navController.popBackStack<PlaylistDetailRoute>(inclusive = true)
+                        navController.popBackStack<ProfileDetailRoute>(inclusive = true)
+                        navController.popBackStack<AlbumDetailRoute>(inclusive = true)
+                        navController.popBackStack<ArtistDiscographyRoute>(inclusive = true)
+                        navController.popBackStack<PodcastShowRoute>(inclusive = true)
+                        navController.popBackStack<SavedEpisodesRoute>(inclusive = true)
+                        navController.navigate(destination.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = false
+                            }
+                            launchSingleTop = true
+                            restoreState = false
+                        }
+                    },
+                )
+                }
+            }
+            }
+            }
+        }
+    }
+
+    AnimatedVisibility(
+        visible = isNowPlayingExpanded,
+        enter = slideInVertically(
+            animationSpec = motion.defaultSpatialSpec(),
+            initialOffsetY = { (it * 0.92f).toInt() },
+        ) + scaleIn(
+            animationSpec = motion.defaultSpatialSpec(),
+            initialScale = 0.94f,
+            transformOrigin = TransformOrigin(0.5f, 0.85f),
+        ) + fadeIn(motion.fastEffectsSpec()),
+        exit = slideOutVertically(
+            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+            targetOffsetY = { (it * 0.88f).toInt() },
+        ) + scaleOut(
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            targetScale = 0.88f,
+            transformOrigin = TransformOrigin(0.5f, 0.85f),
+        ) + fadeOut(tween(durationMillis = 210, easing = FastOutSlowInEasing)),
+    ) {
+        key(nowPlayingOpenCount) {
+            NowPlayingScreen(
+            playerState = playerState,
+            livePositionMsFlow = playerViewModel.livePositionMs,
+            isLiked = isCurrentTrackLiked,
+            isRemoteConnected = isRemoteConnected,
+            devices = devices,
+            lyricsState = lyricsState,
+            onDismiss = { isNowPlayingExpanded = false },
+            onTogglePlayPause = playerViewModel::togglePlayPause,
+            onSkipNext = playerViewModel::skipNext,
+            onSkipPrevious = playerViewModel::skipPrevious,
+            onSeekToFraction = playerViewModel::seekToFraction,
+            onSeekToMs = playerViewModel::seekToMs,
+            onToggleShuffle = playerViewModel::toggleShuffle,
+            onCycleRepeat = playerViewModel::cycleRepeatMode,
+            onToggleLike = playerViewModel::toggleCurrentTrackLike,
+            onOpenDevices = playerViewModel::refreshDevices,
+            onSelectDevice = playerViewModel::transferToDevice,
+            onReconnectRemote = handleReconnectAppRemote,
+            onRetryLyrics = playerViewModel::loadLyricsForCurrentTrack,
+            onAdjustLyricsOffset = settingsRepository::adjustLyricsOffsetMs,
+            onResetLyricsOffset = { settingsRepository.setLyricsOffsetMs(0L) },
+            onAddToPlaylist = { trackToAddToPlaylist = it },
+            isEpisodeSaved = isCurrentEpisodeSaved,
+            sleepTimerSecondsLeft = sleepTimerSecondsLeft,
+            sleepTimerState = sleepTimerState,
+            needsRemoteAuthorization = needsRemoteAuthorization,
+            nextQueueCoverUrl = nextTrackCoverUrl,
+            upcomingCoverUrls = upcomingCoverUrls,
+            previousTrackCoverUrl = previousTrackCoverUrl,
+            onPreviewThemeCover = onPreviewThemeCover,
+            isBackHandlerEnabled = isNowPlayingExpanded && !isDeskModeActive && !hasAnyModalOpen,
+            sheetBackProgress = nowPlayingBackProgress,
+            lyricsTranslationManager = lyricsTranslationManager,
+            onToggleLyricsTranslation = settingsRepository::setLyricsTranslationEnabled,
+            onSelectLyricsTranslationLang = settingsRepository::setLyricsTranslationTargetLang,
+            onAuthorizeRemote = handleAuthorizeAppRemote,
+            isRemoteConnecting = isRemoteConnecting,
+            onSwitchToThisPhone = handleSwitchToThisPhone,
+            onOpenOfficialSpotify = handleOpenOfficialSpotify,
+            onSeekForward15s = playerViewModel::seekForward15s,
+            onSeekBack15s = playerViewModel::seekBack15s,
+            onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed,
+            onToggleSaveEpisode = playerViewModel::toggleCurrentEpisodeSaved,
+            onSetSleepTimer = playerViewModel::setSleepTimer,
+            onSetSleepTimerEndOfEpisode = playerViewModel::setSleepTimerEndOfEpisode,
+            onSetSleepTimerFadeOutEnabled = playerViewModel::setSleepTimerFadeOutEnabled,
+            onSetSleepTimerFadeOutDuration = playerViewModel::setSleepTimerFadeOutDuration,
+            onCancelSleepTimer = playerViewModel::cancelSleepTimer,
+            onOpenSongCredits = if (songCreditsRepository != null) {
+                { track -> trackForCredits = track }
+            } else null,
+            onOpenPodcastShow = { showId ->
+                isNowPlayingExpanded = false
+                navController.navigate(PodcastShowRoute(showId))
+            },
+            onOpenQueue = { showQueueSheet = true },
+            onOpenEqualizer = { showEqualizerSheet = true },
+            onOpenArtist = { artistRef ->
+                isNowPlayingExpanded = false
+                openArtistRef(artistRef)
+            },
+            onOpenAlbum = openCurrentAlbumOrShow,
+            onOpenDeskMode = { isDeskModeActive = true },
+            onOpenMusicAlarm = if (musicAlarmManager != null) {
+                { showMusicAlarmSheet = true }
+            } else null,
+            deviceSwitch = deviceSwitch,
+            onStartDevicesPolling = playerViewModel::startDevicesPolling,
+            onStopDevicesPolling = playerViewModel::stopDevicesPolling,
+            onSetRemoteVolume = { vol -> playerViewModel.setRemoteVolume(vol, showOverlay = false) },
+            onShowMessage = { msg ->
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(msg)
+                }
+            },
+            )
+        }
+    }
+
+    MainScaffoldOverlays(
+        isDeskModeActive = isDeskModeActive,
+        onCloseDeskMode = { isDeskModeActive = false },
+        playerViewModel = playerViewModel,
+        playerState = playerState,
+        remoteVolumeOverlay = remoteVolumeOverlay,
+        showQueueSheet = showQueueSheet,
+        queueState = queueState,
+        isQueueLoading = isQueueLoading,
+        onDismissQueueSheet = { showQueueSheet = false },
+        showEqualizerSheet = showEqualizerSheet,
+        equalizerManager = equalizerManager,
+        onDismissEqualizerSheet = { showEqualizerSheet = false },
+        changelogState = changelogState,
+        changelogManager = changelogManager,
+        trackToAddToPlaylist = trackToAddToPlaylist,
+        libraryRepository = libraryRepository,
+        scope = scope,
+        snackbarHostState = snackbarHostState,
+        onDismissAddToPlaylist = { trackToAddToPlaylist = null },
+        onReAuthenticate = onReAuthenticate,
+        trackForCredits = trackForCredits,
+        songCreditsRepository = songCreditsRepository,
+        onDismissCredits = { trackForCredits = null },
+        updateState = updateState,
+        updateManager = updateManager,
+    )
+
+    if (showMusicAlarmSheet && musicAlarmManager != null) {
+        MusicAlarmSheet(
+            alarmManager = musicAlarmManager,
+            currentConfig = alarmConfig,
+            isAlarmPlaying = isAlarmPlaying,
+            libraryRepository = libraryRepository,
+            onSaved = { msg ->
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+            onDismiss = { showMusicAlarmSheet = false },
+        )
+    }
+
+    ExpressiveSnackbarHost(
+        hostState = snackbarHostState,
+        bottomPadding = if (isNowPlayingExpanded) 20.dp else snackbarBottomPadding,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding(),
+    )
+    }
+    }
+}

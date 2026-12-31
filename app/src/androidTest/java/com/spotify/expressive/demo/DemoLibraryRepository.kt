@@ -1,0 +1,274 @@
+package com.spotify.expressive.demo
+
+import android.net.Uri
+import com.spotify.expressive.data.repository.DuplicateTrackOccurrence
+import com.spotify.expressive.domain.model.Album
+import com.spotify.expressive.domain.model.AlbumDetail
+import com.spotify.expressive.domain.model.FollowedProfile
+import com.spotify.expressive.domain.model.Page
+import com.spotify.expressive.domain.model.PlaybackDevice
+import com.spotify.expressive.domain.model.PlayerArtistRef
+import com.spotify.expressive.domain.model.Playlist
+import com.spotify.expressive.domain.model.PodcastEpisode
+import com.spotify.expressive.domain.model.PodcastShow
+import com.spotify.expressive.domain.model.ProfileDetail
+import com.spotify.expressive.domain.model.ProfileType
+import com.spotify.expressive.domain.model.QueueState
+import com.spotify.expressive.domain.model.RecentPlayEntry
+import com.spotify.expressive.domain.model.SearchResults
+import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.domain.model.UserProfile
+import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.PlaylistTrackChangeEvent
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import java.io.IOException
+
+/** Bibliothek im Arbeitsspeicher. Mit [offline] schlagen alle Abrufe wie bei fehlendem Netz fehl. */
+class DemoLibraryRepository(
+    private val data: DemoData,
+    private val player: DemoPlaybackController,
+    private val offline: Boolean = false,
+) : LibraryRepository {
+
+    private val playlists = data.playlists.toMutableList()
+    private val contents = data.playlists.associate { it.id to data.tracksOf(it.id) }.toMutableMap()
+    private val liked = data.tracks.filterIndexed { i, _ -> i % 2 == 0 }.map { it.id }.toMutableSet()
+    private val savedPlaylists = data.playlists.map { it.id }.toMutableSet()
+    private val followed = data.artists.take(6).map { it.id }.toMutableSet()
+    private val followedShows = data.shows.filter { it.isFollowed }.map { it.id }.toMutableSet()
+    private val savedEpisodes = data.episodes.filter { it.isSaved }.map { it.id }.toMutableSet()
+
+    override val playlistMetadataUpdates = MutableSharedFlow<Playlist>(extraBufferCapacity = 8)
+    override val playlistChanges = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
+    override val playlistTrackEvents = MutableSharedFlow<PlaylistTrackChangeEvent>(extraBufferCapacity = 8)
+    override val likedChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
+    override val followChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
+    override val showFollowChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
+    override val episodeSavedChanges: Flow<Pair<String, Boolean>> get() = episodeChanges
+    private val episodeChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
+
+    private suspend fun <T> load(block: () -> T): Result<T> {
+        delay(NETWORK_DELAY_MS)
+        if (offline) return Result.failure(IOException("Unable to resolve host \"api.spotify.com\""))
+        return runCatching(block)
+    }
+
+    private fun <T> page(all: List<T>, offset: Int, limit: Int): Page<T> {
+        val items = all.drop(offset).take(limit)
+        return Page(items = items, total = all.size, nextOffset = (offset + items.size).takeIf { it < all.size })
+    }
+
+    private fun MutableSet<String>.set(id: String, present: Boolean) {
+        if (present) add(id) else remove(id)
+    }
+
+    private fun setContent(playlistId: String, tracks: List<Track>) {
+        contents[playlistId] = tracks
+        val position = playlists.indexOfFirst { it.id == playlistId }
+        if (position >= 0) playlists[position] = playlists[position].copy(trackCount = tracks.size)
+    }
+
+    override suspend fun currentUser(): Result<UserProfile> = load { data.user }
+    override suspend fun playlists(offset: Int, limit: Int) = load { page(playlists.filter { it.id in savedPlaylists }, offset, limit) }
+    override suspend fun likedTracks(offset: Int, limit: Int) = load { page(data.tracks.filter { it.id in liked }, offset, limit) }
+    override suspend fun topTracks(limit: Int, timeRange: String) = load { data.tracks.drop(timeRange.length).take(limit) }
+    override suspend fun topArtists(limit: Int, timeRange: String) = load { data.artists.take(limit) }
+    override suspend fun recentlyPlayed(limit: Int) = load { data.recentPlays.map { it.track }.take(limit) }
+    override suspend fun recentlyPlayedEntries(limit: Int): Result<List<RecentPlayEntry>> = load { data.recentPlays.take(limit) }
+    override suspend fun playlist(id: String, forceRefresh: Boolean) = load { playlists.first { it.id == id } }
+    override suspend fun playlistTracks(id: String, offset: Int, limit: Int, forceRefresh: Boolean) =
+        load { page(contents[id].orEmpty(), offset, limit) }
+
+    override suspend fun search(query: String): Result<SearchResults> = load {
+        val q = query.trim()
+        fun String.matches() = q.equals("podcast", ignoreCase = true) || contains(q, ignoreCase = true)
+        SearchResults(
+            tracks = data.tracks.filter { it.name.matches() || it.artistLine.matches() }.take(20),
+            artists = data.artists.filter { it.name.matches() },
+            albums = data.albums.filter { it.name.matches() || it.artistLine.matches() },
+            playlists = playlists.filter { it.name.matches() },
+            shows = data.shows.filter { it.name.matches() },
+            episodes = data.episodes.filter { it.name.matches() }.take(10),
+        )
+    }
+
+    override suspend fun isLiked(trackIds: List<String>) = load { trackIds.map { it in liked } }
+    override suspend fun setLiked(trackId: String, liked: Boolean) = load {
+        this.liked.set(trackId, liked)
+        likedChanges.tryEmit(trackId to liked)
+        Unit
+    }
+
+    override suspend fun devices(): Result<List<PlaybackDevice>> = load {
+        // Wie Spotify: bei jeder Abfrage andere Reihenfolge
+        data.devices.map { it.copy(isActive = it.id == data.reportedDeviceId) }.shuffled()
+    }
+    override suspend fun transferPlayback(deviceId: String, play: Boolean) = load { }
+    override suspend fun setDeviceVolume(volumePercent: Int, deviceId: String?) = load { }
+    override suspend fun userQueue() = load { QueueState(currentlyPlaying = player.current(), queue = player.upcoming()) }
+    override suspend fun followedProfiles() = load { data.artists.filter { it.id in followed } }
+    override suspend fun isFollowingArtist(artistId: String) = load { artistId in followed }
+    override suspend fun setArtistFollowed(profile: FollowedProfile, followed: Boolean) = load {
+        this.followed.set(profile.id, followed)
+        followChanges.tryEmit(profile.id to followed)
+        Unit
+    }
+
+    override suspend fun profileDetail(profileId: String, type: ProfileType, initialName: String, initialImageUrl: String?) = load {
+        val profile = data.artists.firstOrNull { it.id == profileId } ?: data.artists.first()
+        val own = data.tracks.filter { profile.name in it.artists }
+        ProfileDetail(
+            profile = profile,
+            isFollowing = profile.id in followed,
+            topTracks = own.take(10),
+            albums = data.albums,
+            appearsOnAlbums = data.albums.takeLast(3),
+            playlists = playlists.take(4),
+            relatedArtists = data.artists.filter { it.id != profile.id },
+            likedArtistTracks = own.filter { it.id in liked },
+        )
+    }
+
+    override suspend fun artistAlbums(artistId: String, includeGroups: String, offset: Int, limit: Int): Result<Page<Album>> =
+        load { page(data.albums, offset, limit) }
+
+    override suspend fun albumDetail(albumId: String, forceRefresh: Boolean) = load {
+        val album = data.albums.first { it.id == albumId }
+        val refs = album.artists.map { name -> PlayerArtistRef(id = data.artists.first { it.name == name }.id, name = name) }
+        AlbumDetail(album = album, artistRefs = refs, tracks = data.tracks.filter { it.albumUri == album.uri }.take(12), label = "Beispiel Records")
+    }
+
+    override suspend fun trackDetail(trackId: String) = load {
+        val track = data.tracks.first { it.id == trackId }
+        track to track.artists.map { name -> PlayerArtistRef(id = data.artists.first { it.name == name }.id, name = name) }
+    }
+
+    override suspend fun addTrackToPlaylist(playlistId: String, trackUri: String, track: Track?, position: Int?) = load {
+        val added = track ?: data.tracks.first { it.uri == trackUri }
+        setContent(playlistId, contents[playlistId].orEmpty() + added)
+        playlistChanges.tryEmit(playlistId to trackUri)
+        playlistTrackEvents.tryEmit(PlaylistTrackChangeEvent(playlistId, trackUri, added = true, track = added))
+        Unit
+    }
+
+    override suspend fun removeTrackFromPlaylist(playlistId: String, trackUri: String, snapshotId: String?) = load {
+        setContent(playlistId, contents[playlistId].orEmpty().filterNot { it.uri == trackUri })
+        playlistTrackEvents.tryEmit(PlaylistTrackChangeEvent(playlistId, trackUri, added = false))
+        Unit
+    }
+
+    private fun create(name: String, description: String, tracks: List<Track>): Playlist {
+        val created = Playlist(
+            id = "new${playlists.size}",
+            uri = "spotify:playlist:new${playlists.size}",
+            name = name,
+            description = description,
+            imageUrl = tracks.firstOrNull()?.imageUrl,
+            ownerName = data.user.displayName,
+            trackCount = tracks.size,
+            ownerId = DemoData.USER_ID,
+        )
+        playlists.add(0, created)
+        savedPlaylists += created.id
+        contents[created.id] = tracks
+        playlistMetadataUpdates.tryEmit(created)
+        return created
+    }
+
+    override suspend fun copyPlaylistAndAddTrack(sourcePlaylist: Playlist, trackUri: String, track: Track?) = load {
+        create(sourcePlaylist.name, sourcePlaylist.description.orEmpty(), contents[sourcePlaylist.id].orEmpty() + listOfNotNull(track))
+    }
+
+    override suspend fun createPlaylist(name: String, description: String, isPublic: Boolean) = load { create(name, description, emptyList()) }
+
+    override suspend fun updatePlaylistDetails(playlistId: String, name: String, description: String) = load {
+        val position = playlists.indexOfFirst { it.id == playlistId }
+        playlists[position] = playlists[position].copy(name = name, description = description)
+        playlistMetadataUpdates.tryEmit(playlists[position])
+        Unit
+    }
+
+    override suspend fun uploadPlaylistCover(playlistId: String, imageUri: Uri, oldCoverUrl: String?) = load { }
+    override fun invalidateCoverImageCache(imageUrl: String?) = Unit
+    override suspend fun isPlaylistInLibrary(playlistId: String) = load { playlistId in savedPlaylists }
+    override suspend fun setPlaylistInLibrary(playlistId: String, saved: Boolean, playlistSnapshot: Playlist?) = load {
+        savedPlaylists.set(playlistId, saved)
+    }
+
+    override fun invalidatePlaylistCache(playlistId: String) = Unit
+    override suspend fun reorderPlaylistTrack(playlistId: String, fromIndex: Int, toIndex: Int, snapshotId: String?): Result<String?> = load {
+        val tracks = contents[playlistId].orEmpty().toMutableList()
+        tracks.add(toIndex.coerceIn(0, tracks.size - 1), tracks.removeAt(fromIndex))
+        setContent(playlistId, tracks)
+        snapshotId
+    }
+
+    override suspend fun addTracksToPlaylistBatch(playlistId: String, tracks: List<Track>) = load {
+        setContent(playlistId, contents[playlistId].orEmpty() + tracks)
+    }
+
+    override suspend fun removeTracksFromPlaylistBatch(playlistId: String, trackUris: List<String>, snapshotId: String?): Result<String?> = load {
+        setContent(playlistId, contents[playlistId].orEmpty().filterNot { it.uri in trackUris })
+        snapshotId
+    }
+
+    override suspend fun removeDuplicateTrackPositions(
+        playlistId: String,
+        occurrences: List<DuplicateTrackOccurrence>,
+        snapshotId: String?,
+    ): Result<String?> = load {
+        val positions = occurrences.map { it.index }.toSet()
+        setContent(playlistId, contents[playlistId].orEmpty().filterIndexed { index, _ -> index !in positions })
+        snapshotId
+    }
+
+    override suspend fun duplicatePlaylist(sourceName: String, sourceDescription: String?, tracks: List<Track>) =
+        load { create(sourceName, sourceDescription.orEmpty(), tracks) }
+
+    override suspend fun mergePlaylists(
+        targetPlaylistId: String?,
+        newPlaylistName: String?,
+        baseTracks: List<Track>,
+        otherPlaylistId: String,
+    ): Result<Playlist?> = load {
+        val merged = (baseTracks + contents[otherPlaylistId].orEmpty()).distinctBy { it.uri }
+        if (targetPlaylistId != null && newPlaylistName == null) {
+            setContent(targetPlaylistId, merged)
+            null
+        } else {
+            create(newPlaylistName.orEmpty(), "", merged)
+        }
+    }
+
+    override suspend fun savedShows(offset: Int, limit: Int): Result<Page<PodcastShow>> =
+        load { page(data.shows.filter { it.id in followedShows }, offset, limit) }
+
+    override suspend fun savedEpisodes(offset: Int, limit: Int): Result<Page<PodcastEpisode>> =
+        load { page(data.episodes.filter { it.id in savedEpisodes }.map { it.copy(isSaved = true) }, offset, limit) }
+
+    override suspend fun show(id: String) = load { data.shows.first { it.id == id } }
+    override suspend fun showEpisodes(showId: String, offset: Int, limit: Int) =
+        load { page(data.episodes.filter { it.showId == showId }, offset, limit) }
+
+    override suspend fun episode(id: String) = load { data.episodes.first { it.id == id } }
+    override suspend fun setShowFollowed(showId: String, followed: Boolean) = load {
+        followedShows.set(showId, followed)
+        showFollowChanges.tryEmit(showId to followed)
+        Unit
+    }
+
+    override suspend fun setEpisodeSaved(episodeId: String, saved: Boolean) = load {
+        savedEpisodes.set(episodeId, saved)
+        episodeChanges.tryEmit(episodeId to saved)
+        Unit
+    }
+
+    override suspend fun isShowFollowed(showId: String) = load { showId in followedShows }
+    override suspend fun isEpisodeSaved(episodeId: String) = load { episodeId in savedEpisodes }
+
+    private companion object {
+        const val NETWORK_DELAY_MS = 250L
+    }
+}

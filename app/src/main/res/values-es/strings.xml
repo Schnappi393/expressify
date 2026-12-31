@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Expressify</string>
+    <string name="widget_config_title">Personalizar widget de Expressify</string>
+    <string name="widget_pill_label">Expressify • Compact Pill (3x1)</string>
+    <string name="widget_pill_desc">Píldora flotante expresiva con portada, título y botón de reproducción</string>
+    <string name="widget_compact_pill_name">Expressify • Compact Pill (3x1)</string>
+    <string name="widget_compact_pill_desc">Píldora flotante expresiva con portada, título y botón de reproducción</string>
+    <string name="widget_vinyl_label">Expressify • Turntable / Vinyl (2x2)</string>
+    <string name="widget_vinyl_desc">Portada cuadrada estilo vinilo con botón de reproducción flotante</string>
+    <string name="widget_turntable_vinyl_name">Expressify • Turntable / Vinyl (2x2)</string>
+    <string name="widget_turntable_vinyl_desc">Portada cuadrada estilo vinilo con botón de reproducción flotante</string>
+    <string name="widget_card_label">Expressify • Expressive Player Card (4x2)</string>
+    <string name="widget_card_desc">Reproductor Material 3 Expressive con barra de progreso, salto y me gusta</string>
+    <string name="widget_player_card_name">Expressify • Expressive Player Card (4x2)</string>
+    <string name="widget_player_card_desc">Reproductor Material 3 Expressive con barra de progreso, salto y me gusta</string>
+    <string name="widget_queue_label">Expressify • Cola y panel (4x3)</string>
+    <string name="widget_queue_desc">Widget grande con indicador de salida de audio y las próximas 3 canciones</string>
+    <string name="widget_expanded_queue_name">Expressify • Cola y panel (4x3)</string>
+    <string name="widget_expanded_queue_desc">Widget grande con indicador de salida de audio y las próximas 3 canciones</string>
+    <string name="qs_tile_label">Expressify Reproducir/Pausa</string>
+    <string name="shortcut_shuffle_liked_short">Favoritas</string>
+    <string name="shortcut_shuffle_liked_long">Canciones favoritas en aleatorio</string>
+    <string name="shortcut_last_playlist_short">Última playlist</string>
+    <string name="shortcut_last_playlist_long">Reproducir última playlist</string>
+    <string name="shortcut_disabled">Acceso directo no disponible</string>
+    <string name="widget_cd_play_pause">Reproducir / pausa</string>
+    <string name="widget_cd_previous">Canción anterior</string>
+    <string name="widget_cd_next">Canción siguiente</string>
+    <string name="widget_cd_like">Me gusta</string>
+    <string name="widget_cd_shuffle">Aleatorio / retroceder 15 segundos</string>
+    <string name="widget_cd_forward">Avanzar 15 segundos</string>
+    <string name="widget_active_output">● SALIDA ACTIVA</string>
+    <string name="widget_queue_header">A CONTINUACIÓN EN LA COLA</string>
+    <string name="widget_tap_to_play">Toca para reproducir</string>
+    <string name="widget_start_playback">Iniciar reproducción</string>
+</resources>

@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Expressify</string>
+    <string name="widget_config_title">Personalizza widget Expressify</string>
+    <string name="widget_pill_label">Expressify • Compact Pill (3x1)</string>
+    <string name="widget_pill_desc">Pillola flottante espressiva con copertina, titolo e pulsante play</string>
+    <string name="widget_compact_pill_name">Expressify • Compact Pill (3x1)</string>
+    <string name="widget_compact_pill_desc">Pillola flottante espressiva con copertina, titolo e pulsante play</string>
+    <string name="widget_vinyl_label">Expressify • Turntable / Vinyl (2x2)</string>
+    <string name="widget_vinyl_desc">Copertina quadrata vinile con pulsante play flottante</string>
+    <string name="widget_turntable_vinyl_name">Expressify • Turntable / Vinyl (2x2)</string>
+    <string name="widget_turntable_vinyl_desc">Copertina quadrata vinile con pulsante play flottante</string>
+    <string name="widget_card_label">Expressify • Expressive Player Card (4x2)</string>
+    <string name="widget_card_desc">Player Material 3 Expressive con barra di avanzamento, salto brano e cuore</string>
+    <string name="widget_player_card_name">Expressify • Expressive Player Card (4x2)</string>
+    <string name="widget_player_card_desc">Player Material 3 Expressive con barra di avanzamento, salto brano e cuore</string>
+    <string name="widget_queue_label">Expressify • Coda e dashboard (4x3)</string>
+    <string name="widget_queue_desc">Grande widget con badge uscita audio e i prossimi 3 brani in coda</string>
+    <string name="widget_expanded_queue_name">Expressify • Coda e dashboard (4x3)</string>
+    <string name="widget_expanded_queue_desc">Grande widget con badge uscita audio e i prossimi 3 brani in coda</string>
+    <string name="qs_tile_label">Expressify Play/Pausa</string>
+    <string name="shortcut_shuffle_liked_short">Brani preferiti</string>
+    <string name="shortcut_shuffle_liked_long">Preferiti in casuale</string>
+    <string name="shortcut_last_playlist_short">Ultima playlist</string>
+    <string name="shortcut_last_playlist_long">Riproduci ultima playlist</string>
+    <string name="shortcut_disabled">Scorciatoia non disponibile</string>
+    <string name="widget_cd_play_pause">Play / pausa</string>
+    <string name="widget_cd_previous">Brano precedente</string>
+    <string name="widget_cd_next">Brano successivo</string>
+    <string name="widget_cd_like">Mi piace</string>
+    <string name="widget_cd_shuffle">Casuale / indietro di 15 secondi</string>
+    <string name="widget_cd_forward">Avanti di 15 secondi</string>
+    <string name="widget_active_output">● USCITA ATTIVA</string>
+    <string name="widget_queue_header">PROSSIMI IN CODA</string>
+    <string name="widget_tap_to_play">Tocca per riprodurre</string>
+    <string name="widget_start_playback">Avvia riproduzione</string>
+</resources>

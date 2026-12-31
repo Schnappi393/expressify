@@ -1,0 +1,4 @@
+# Eigener App-Code wird schon bei der Installation vorkompiliert statt erst nach längerer Nutzung.
+# Die Bibliotheken (Compose, Coil, …) bringen ihre eigenen Profile mit.
+HSPLcom/spotify/expressive/**->**(**)**
+Lcom/spotify/expressive/**;

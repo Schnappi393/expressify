@@ -1,0 +1,305 @@
+package com.spotify.expressive.ui.i18n
+
+import androidx.compose.runtime.Immutable
+import com.spotify.expressive.domain.repository.AuthError
+
+/**
+ * Texte für Anmeldefehler, Diagnose und das „Neu“-Fenster. Eigene Klasse, weil [AppStrings] fast die Grenze von 255 Konstruktor-Parametern
+ * erreicht hat. Ohne Standardwerte: Eine vergessene Übersetzung fällt so schon beim Kompilieren auf.
+ */
+@Immutable
+data class SupportStrings(
+    private val language: ResolvedLanguage,
+    // Anmeldefehler
+    val errorLoginCancelled: String,
+    val errorInvalidClientId: String,
+    val errorBrowserMissing: String,
+    val errorLoginExpired: String,
+    val errorNoConnection: String,
+    val errorSessionExpired: String,
+    val errorRejected: String,
+    val errorUnknown: String,
+    // Diagnose
+    val close: String,
+    val share: String,
+    val details: String,
+    val discard: String,
+    val hide: String,
+    val oneEntry: String,
+    val manyEntries: String,
+    val tapForDetails: String,
+    val filterErrors: String,
+    val noEntries: String,
+    val copyReport: String,
+    val copyEntry: String,
+    val copyCrash: String,
+    val copyStackTrace: String,
+    val clearLog: String,
+    val reportCopied: String,
+    val entryCopied: String,
+    val crashCopied: String,
+    val shareReport: String,
+    val crashDetected: String,
+    val crashHint: String,
+    val lastCrash: String,
+    // „Neu in dieser Version“
+    val whatsNewTitle: String,
+    val whatsNewHeadline: String,
+    val whatsNewSummary: String,
+    val whatsNewButton: String,
+) {
+    fun authError(error: AuthError): String = when (error) {
+        AuthError.LoginCancelled -> errorLoginCancelled
+        AuthError.InvalidClientId -> errorInvalidClientId
+        AuthError.BrowserMissing -> errorBrowserMissing
+        AuthError.LoginExpired -> errorLoginExpired
+        AuthError.NoConnection -> errorNoConnection
+        AuthError.SessionExpired -> errorSessionExpired
+        is AuthError.RejectedBySpotify -> errorRejected.fill("detail" to error.detail)
+        AuthError.Unknown -> errorUnknown
+    }
+
+    fun entryCount(count: Int): String = language.plural(count, oneEntry, manyEntries)
+
+    companion object {
+        private val en = SupportStrings(
+            language = ResolvedLanguage.EN,
+            errorLoginCancelled = "Login was cancelled.",
+            errorInvalidClientId = "Please enter your valid 32-character Spotify Client ID.",
+            errorBrowserMissing = "No browser found to open the Spotify login.",
+            errorLoginExpired = "This login is no longer valid. Please try again.",
+            errorNoConnection = "No connection to Spotify. Check your internet connection and try again.",
+            errorSessionExpired = "Your session has expired. Please log in again.",
+            errorRejected = "Spotify rejected the login ({detail}). Check your Client ID and Redirect URI.",
+            errorUnknown = "Login failed. Please try again.",
+            close = "Close",
+            share = "Share",
+            details = "Details",
+            discard = "Dismiss",
+            hide = "Hide",
+            oneEntry = "1 entry",
+            manyEntries = "{count} entries",
+            tapForDetails = "Tap for stack trace / details",
+            filterErrors = "Errors only",
+            noEntries = "No entries for this filter.",
+            copyReport = "Copy report",
+            copyEntry = "Copy entry",
+            copyCrash = "Copy crash",
+            copyStackTrace = "Copy stack trace",
+            clearLog = "Clear log",
+            reportCopied = "Full diagnostics report copied!",
+            entryCopied = "Log entry copied!",
+            crashCopied = "Crash report copied!",
+            shareReport = "Share diagnostics report",
+            crashDetected = "The app crashed last time",
+            crashHint = "You can copy the full report (stack trace + latest API and App Remote logs) and paste it into a chat.",
+            lastCrash = "LAST CRASH",
+            whatsNewTitle = "New in Expressify v{version}",
+            whatsNewHeadline = "Smoother device switching",
+            whatsNewSummary = "This update makes switching between phone, speakers, PC and TV more reliable.",
+            whatsNewButton = "Got it",
+        )
+
+        private val de = SupportStrings(
+            language = ResolvedLanguage.DE,
+            errorLoginCancelled = "Der Login wurde abgebrochen.",
+            errorInvalidClientId = "Bitte gib deine gültige, 32-stellige Spotify-Client-ID ein.",
+            errorBrowserMissing = "Kein Browser gefunden, um den Spotify-Login zu öffnen.",
+            errorLoginExpired = "Diese Anmeldung ist nicht mehr gültig. Bitte versuche es erneut.",
+            errorNoConnection = "Keine Verbindung zu Spotify. Prüfe deine Internetverbindung und versuche es erneut.",
+            errorSessionExpired = "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+            errorRejected = "Spotify hat die Anmeldung abgelehnt ({detail}). Prüfe Client-ID und Redirect URI.",
+            errorUnknown = "Die Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.",
+            close = "Schließen",
+            share = "Teilen",
+            details = "Details",
+            discard = "Verwerfen",
+            hide = "Ausblenden",
+            oneEntry = "1 Eintrag",
+            manyEntries = "{count} Einträge",
+            tapForDetails = "Tippen für Stacktrace / Details",
+            filterErrors = "Nur Fehler",
+            noEntries = "Keine Einträge für diesen Filter vorhanden.",
+            copyReport = "Bericht kopieren",
+            copyEntry = "Eintrag kopieren",
+            copyCrash = "Absturz kopieren",
+            copyStackTrace = "Stacktrace kopieren",
+            clearLog = "Protokoll leeren",
+            reportCopied = "Kompletter Diagnosebericht kopiert!",
+            entryCopied = "Protokolleintrag kopiert!",
+            crashCopied = "Absturzbericht kopiert!",
+            shareReport = "Diagnosebericht teilen",
+            crashDetected = "Die App ist beim letzten Mal abgestürzt",
+            crashHint = "Du kannst den kompletten Bericht (Stacktrace + letzte API- und App-Remote-Protokolle) kopieren und direkt im Chat einfügen.",
+            lastCrash = "LETZTER ABSTURZ",
+            whatsNewTitle = "Neu in Expressify v{version}",
+            whatsNewHeadline = "Geräte wechseln ohne Haken",
+            whatsNewSummary = "Dieses Update macht den Wechsel zwischen Handy, Lautsprecher, PC und Fernseher zuverlässiger.",
+            whatsNewButton = "Alles klar",
+        )
+
+        private val es = SupportStrings(
+            language = ResolvedLanguage.ES,
+            errorLoginCancelled = "Se canceló el inicio de sesión.",
+            errorInvalidClientId = "Introduce un Client ID de Spotify válido de 32 caracteres.",
+            errorBrowserMissing = "No se encontró ningún navegador para abrir el inicio de sesión de Spotify.",
+            errorLoginExpired = "Este inicio de sesión ya no es válido. Inténtalo de nuevo.",
+            errorNoConnection = "Sin conexión con Spotify. Comprueba tu conexión a internet e inténtalo de nuevo.",
+            errorSessionExpired = "Tu sesión ha caducado. Inicia sesión de nuevo.",
+            errorRejected = "Spotify rechazó el inicio de sesión ({detail}). Comprueba el Client ID y la Redirect URI.",
+            errorUnknown = "No se pudo iniciar sesión. Inténtalo de nuevo.",
+            close = "Cerrar",
+            share = "Compartir",
+            details = "Detalles",
+            discard = "Descartar",
+            hide = "Ocultar",
+            oneEntry = "1 entrada",
+            manyEntries = "{count} entradas",
+            tapForDetails = "Toca para ver el stack trace y los detalles",
+            filterErrors = "Solo errores",
+            noEntries = "No hay entradas para este filtro.",
+            copyReport = "Copiar informe",
+            copyEntry = "Copiar entrada",
+            copyCrash = "Copiar fallo",
+            copyStackTrace = "Copiar stack trace",
+            clearLog = "Vaciar registro",
+            reportCopied = "¡Informe de diagnóstico copiado!",
+            entryCopied = "¡Entrada copiada!",
+            crashCopied = "¡Informe del fallo copiado!",
+            shareReport = "Compartir informe de diagnóstico",
+            crashDetected = "La app se cerró por un fallo la última vez",
+            crashHint = "Puedes copiar el informe completo (stack trace y últimos registros de la API y App Remote) y pegarlo en un chat.",
+            lastCrash = "ÚLTIMO FALLO",
+            whatsNewTitle = "Novedades de Expressify v{version}",
+            whatsNewHeadline = "Cambio de dispositivo más fluido",
+            whatsNewSummary = "Esta actualización hace más fiable el cambio entre móvil, altavoz, PC y tele.",
+            whatsNewButton = "Entendido",
+        )
+
+        private val fr = SupportStrings(
+            language = ResolvedLanguage.FR,
+            errorLoginCancelled = "La connexion a été annulée.",
+            errorInvalidClientId = "Saisissez un Client ID Spotify valide de 32 caractères.",
+            errorBrowserMissing = "Aucun navigateur trouvé pour ouvrir la connexion Spotify.",
+            errorLoginExpired = "Cette connexion n'est plus valide. Veuillez réessayer.",
+            errorNoConnection = "Pas de connexion à Spotify. Vérifiez votre connexion Internet et réessayez.",
+            errorSessionExpired = "Votre session a expiré. Veuillez vous reconnecter.",
+            errorRejected = "Spotify a refusé la connexion ({detail}). Vérifiez le Client ID et la Redirect URI.",
+            errorUnknown = "La connexion a échoué. Veuillez réessayer.",
+            close = "Fermer",
+            share = "Partager",
+            details = "Détails",
+            discard = "Ignorer",
+            hide = "Masquer",
+            oneEntry = "{count} entrée",
+            manyEntries = "{count} entrées",
+            tapForDetails = "Touchez pour voir la stack trace et les détails",
+            filterErrors = "Erreurs uniquement",
+            noEntries = "Aucune entrée pour ce filtre.",
+            copyReport = "Copier le rapport",
+            copyEntry = "Copier l'entrée",
+            copyCrash = "Copier le plantage",
+            copyStackTrace = "Copier la stack trace",
+            clearLog = "Vider le journal",
+            reportCopied = "Rapport de diagnostic copié !",
+            entryCopied = "Entrée copiée !",
+            crashCopied = "Rapport de plantage copié !",
+            shareReport = "Partager le rapport de diagnostic",
+            crashDetected = "L'application a planté la dernière fois",
+            crashHint = "Vous pouvez copier le rapport complet (stack trace et derniers journaux de l'API et d'App Remote) et le coller dans une discussion.",
+            lastCrash = "DERNIER PLANTAGE",
+            whatsNewTitle = "Nouveautés d'Expressify v{version}",
+            whatsNewHeadline = "Changement d'appareil plus fluide",
+            whatsNewSummary = "Cette mise à jour fiabilise le passage entre téléphone, enceinte, PC et téléviseur.",
+            whatsNewButton = "Compris",
+        )
+
+        private val pt = SupportStrings(
+            language = ResolvedLanguage.PT,
+            errorLoginCancelled = "O login foi cancelado.",
+            errorInvalidClientId = "Digite um Client ID do Spotify válido, com 32 caracteres.",
+            errorBrowserMissing = "Nenhum navegador encontrado para abrir o login do Spotify.",
+            errorLoginExpired = "Este login não é mais válido. Tente novamente.",
+            errorNoConnection = "Sem conexão com o Spotify. Verifique sua internet e tente novamente.",
+            errorSessionExpired = "Sua sessão expirou. Faça login novamente.",
+            errorRejected = "O Spotify recusou o login ({detail}). Verifique o Client ID e a Redirect URI.",
+            errorUnknown = "O login falhou. Tente novamente.",
+            close = "Fechar",
+            share = "Compartilhar",
+            details = "Detalhes",
+            discard = "Descartar",
+            hide = "Ocultar",
+            oneEntry = "{count} registro",
+            manyEntries = "{count} registros",
+            tapForDetails = "Toque para ver o stack trace e os detalhes",
+            filterErrors = "Somente erros",
+            noEntries = "Nenhum registro para este filtro.",
+            copyReport = "Copiar relatório",
+            copyEntry = "Copiar registro",
+            copyCrash = "Copiar falha",
+            copyStackTrace = "Copiar stack trace",
+            clearLog = "Limpar registros",
+            reportCopied = "Relatório de diagnóstico copiado!",
+            entryCopied = "Registro copiado!",
+            crashCopied = "Relatório da falha copiado!",
+            shareReport = "Compartilhar relatório de diagnóstico",
+            crashDetected = "O app fechou inesperadamente da última vez",
+            crashHint = "Você pode copiar o relatório completo (stack trace e últimos registros da API e do App Remote) e colar em um chat.",
+            lastCrash = "ÚLTIMA FALHA",
+            whatsNewTitle = "Novidades do Expressify v{version}",
+            whatsNewHeadline = "Troca de dispositivo mais fluida",
+            whatsNewSummary = "Esta atualização torna mais confiável a troca entre celular, caixa de som, PC e TV.",
+            whatsNewButton = "Entendi",
+        )
+
+        private val it = SupportStrings(
+            language = ResolvedLanguage.IT,
+            errorLoginCancelled = "L'accesso è stato annullato.",
+            errorInvalidClientId = "Inserisci un Client ID Spotify valido di 32 caratteri.",
+            errorBrowserMissing = "Nessun browser trovato per aprire l'accesso a Spotify.",
+            errorLoginExpired = "Questo accesso non è più valido. Riprova.",
+            errorNoConnection = "Nessuna connessione a Spotify. Controlla la connessione a Internet e riprova.",
+            errorSessionExpired = "La sessione è scaduta. Accedi di nuovo.",
+            errorRejected = "Spotify ha rifiutato l'accesso ({detail}). Controlla il Client ID e la Redirect URI.",
+            errorUnknown = "Accesso non riuscito. Riprova.",
+            close = "Chiudi",
+            share = "Condividi",
+            details = "Dettagli",
+            discard = "Ignora",
+            hide = "Nascondi",
+            oneEntry = "1 voce",
+            manyEntries = "{count} voci",
+            tapForDetails = "Tocca per stack trace e dettagli",
+            filterErrors = "Solo errori",
+            noEntries = "Nessuna voce per questo filtro.",
+            copyReport = "Copia rapporto",
+            copyEntry = "Copia voce",
+            copyCrash = "Copia arresto anomalo",
+            copyStackTrace = "Copia stack trace",
+            clearLog = "Svuota registro",
+            reportCopied = "Rapporto diagnostico copiato!",
+            entryCopied = "Voce copiata!",
+            crashCopied = "Rapporto sull'arresto anomalo copiato!",
+            shareReport = "Condividi rapporto diagnostico",
+            crashDetected = "L'ultima volta l'app si è arrestata in modo anomalo",
+            crashHint = "Puoi copiare il rapporto completo (stack trace e ultimi registri di API e App Remote) e incollarlo in una chat.",
+            lastCrash = "ULTIMO ARRESTO ANOMALO",
+            whatsNewTitle = "Novità di Expressify v{version}",
+            whatsNewHeadline = "Cambio dispositivo più fluido",
+            whatsNewSummary = "Questo aggiornamento rende più affidabile il passaggio tra telefono, altoparlante, PC e TV.",
+            whatsNewButton = "Ho capito",
+        )
+
+        fun forResolved(language: ResolvedLanguage): SupportStrings = when (language) {
+            ResolvedLanguage.EN -> en
+            ResolvedLanguage.DE -> de
+            ResolvedLanguage.ES -> es
+            ResolvedLanguage.FR -> fr
+            ResolvedLanguage.PT -> pt
+            ResolvedLanguage.IT -> it
+        }
+    }
+}
+
+/** Texte für Anmeldefehler und Diagnose in der aktuellen App-Sprache. */
+val AppStrings.support: SupportStrings get() = SupportStrings.forResolved(language)

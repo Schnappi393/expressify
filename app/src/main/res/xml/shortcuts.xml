@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_liked"
+        android:shortcutDisabledMessage="@string/shortcut_disabled"
+        android:shortcutId="shuffle_liked"
+        android:shortcutLongLabel="@string/shortcut_shuffle_liked_long"
+        android:shortcutShortLabel="@string/shortcut_shuffle_liked_short">
+        <intent
+            android:action="com.spotify.expressive.ACTION_SHUFFLE_LIKED"
+            android:targetClass="com.spotify.expressive.MainActivity"
+            android:targetPackage="com.spotify.expressive" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_playlist"
+        android:shortcutDisabledMessage="@string/shortcut_disabled"
+        android:shortcutId="last_playlist"
+        android:shortcutLongLabel="@string/shortcut_last_playlist_long"
+        android:shortcutShortLabel="@string/shortcut_last_playlist_short">
+        <intent
+            android:action="com.spotify.expressive.ACTION_PLAY_LAST_PLAYLIST"
+            android:targetClass="com.spotify.expressive.MainActivity"
+            android:targetPackage="com.spotify.expressive" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Audio-Visualizer hinter dem Cover-Art (android.media.audiofx.Visualizer auf dem globalen Output-Mix) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- APK In-App-Update-Installer -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- System-Schnellzugriffe, Musik-Wecker & Podcast-Benachrichtigungen -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Package Visibility (Android 11+): App Remote SDK muss die offizielle Spotify-App finden -->
+    <queries>
+        <package android:name="com.spotify.music" />
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".SpotifyApplication"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="false"
+        android:theme="@style/Theme.Spotify"
+        tools:targetApi="37">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Spotify"
+            android:windowSoftInputMode="adjustResize">
+            <!-- OAuth PKCE Redirect verbleibt fest auf MainActivity (unabhängig vom aktiven App-Icon) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="callback"
+                    android:scheme="spotifyexpressive" />
+            </intent-filter>
+        </activity>
+
+        <!-- 5 App-Icon Launcher-Aliase (Design-Studio Icon-Wechsler) -->
+        <activity-alias
+            android:name=".MainActivityAliasExpressive"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_expressive"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_expressive"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityAliasClassicGreen"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_classic_green"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_classic_green"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityAliasOledMinimal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_oled_minimal"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_oled_minimal"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityAliasMaterialYou"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_material_you"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_material_you"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityAliasNeonMidnight"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_neon_midnight"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_neon_midnight"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Material 3 Expressive Widget Configuration Activity -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_config_title"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Spotify">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Widget Action Broadcast Receiver -->
+        <receiver
+            android:name=".widget.SpotifyWidgetActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.spotify.expressive.widget.ACTION_PLAY_PAUSE" />
+                <action android:name="com.spotify.expressive.widget.ACTION_NEXT" />
+                <action android:name="com.spotify.expressive.widget.ACTION_PREVIOUS" />
+                <action android:name="com.spotify.expressive.widget.ACTION_TOGGLE_LIKE" />
+                <action android:name="com.spotify.expressive.widget.ACTION_TOGGLE_SHUFFLE" />
+                <action android:name="com.spotify.expressive.widget.ACTION_SEEK_BACK_15" />
+                <action android:name="com.spotify.expressive.widget.ACTION_SEEK_FORWARD_15" />
+                <action android:name="com.spotify.expressive.widget.ACTION_PLAY_URI" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 1. Compact Pill Widget (3x1) -->
+        <receiver
+            android:name=".widget.CompactPillWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_compact_pill_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_compact_pill_info" />
+        </receiver>
+
+        <!-- 2. Turntable / Vinyl Square Widget (2x2) -->
+        <receiver
+            android:name=".widget.TurntableVinylWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_turntable_vinyl_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_turntable_vinyl_info" />
+        </receiver>
+
+        <!-- 3. Expressive Player Card Widget (4x2) -->
+        <receiver
+            android:name=".widget.ExpressivePlayerCardWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_player_card_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_card_info" />
+        </receiver>
+
+        <!-- 4. Expanded Queue & Controls Widget (4x3) -->
+        <receiver
+            android:name=".widget.ExpandedQueueWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_expanded_queue_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_expanded_queue_info" />
+        </receiver>
+
+        <!-- Android Quick Settings Tile (Play/Pause & Sleep Timer) -->
+        <service
+            android:name=".system.SpotifyQuickSettingsTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_spotify_tile"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Musik-Wecker Receiver (Auslösen, Stoppen & Neustart-Reschedule) -->
+        <receiver
+            android:name=".system.MusicAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.spotify.expressive.ACTION_MUSIC_ALARM_TRIGGER" />
+                <action android:name="com.spotify.expressive.ACTION_MUSIC_ALARM_STOP" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Hintergrund-Job für neue Podcast-Folgen (Android JobScheduler) -->
+        <service
+            android:name=".system.PodcastCheckJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+
+</manifest>
