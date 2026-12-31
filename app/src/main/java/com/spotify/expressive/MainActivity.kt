@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -18,6 +20,7 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +43,10 @@ import com.spotify.expressive.ui.login.LoginScreen
 import com.spotify.expressive.ui.player.PlayerViewModel
 import com.spotify.expressive.ui.theme.ExpressiveDynamicTheme
 import com.spotify.expressive.widget.SpotifyWidgetUpdater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Single-Activity-Einstiegspunkt für den Spotify Material 3 Expressive Client:
@@ -54,6 +60,10 @@ class MainActivity : ComponentActivity() {
 
     private val appContainer by lazy { (application as SpotifyApplication).container }
     private var activePlayerViewModel: PlayerViewModel? = null
+
+    /** `true`, sobald Anmeldung und Einstellungen gelesen sind. */
+    private val isStartReady = MutableStateFlow(false)
+    private var isContentShown = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,7 +79,18 @@ class MainActivity : ComponentActivity() {
         handleAuthRedirectIntent(intent)
         handleAppShortcutOrDeepLinkIntent(intent)
 
+        lifecycleScope.launch(Dispatchers.Main.immediate) {
+            withTimeoutOrNull(START_HOLD_MAX_MS) { appContainer.awaitStartData() }
+            isStartReady.value = true
+        }
+        holdFirstFrame()
+
         setContent {
+            // Erst zeichnen, wenn das erste Bild stimmt – sonst blitzen Ladeanzeige und Standardfarben auf
+            val startReady by isStartReady.collectAsStateWithLifecycle()
+            if (!startReady) return@setContent
+            SideEffect { isContentShown = true }
+
             val authState by appContainer.authRepository.authState.collectAsStateWithLifecycle()
             val savedClientId by appContainer.authRepository.savedClientId.collectAsStateWithLifecycle()
             val playerViewModel: PlayerViewModel = viewModel(
@@ -229,6 +250,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Lässt den Startbildschirm des Systems stehen, bis die Oberfläche fertig aufgebaut ist. */
+    private fun holdFirstFrame() {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (isContentShown) content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return isContentShown
+                }
+            },
+        )
+    }
+
     override fun onStart() {
         super.onStart()
         if (appContainer.authRepository.authState.value == AuthState.LoggedIn) {
@@ -306,6 +340,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_SHUFFLE_LIKED = "com.spotify.expressive.ACTION_SHUFFLE_LIKED"
         const val ACTION_PLAY_LAST_PLAYLIST = "com.spotify.expressive.ACTION_PLAY_LAST_PLAYLIST"
+        private const val START_HOLD_MAX_MS = 1_500L
     }
 
     private fun handleAuthRedirectIntent(intent: Intent?) {

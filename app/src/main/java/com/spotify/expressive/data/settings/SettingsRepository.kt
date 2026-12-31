@@ -14,8 +14,11 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -213,7 +216,7 @@ class SettingsRepository(
 ) {
     private val dataStore = context.applicationContext.settingsDataStore
 
-    val settings: StateFlow<AppSettings> = dataStore.data
+    private val storedSettings: Flow<AppSettings> = dataStore.data
         .map { prefs ->
             AppSettings(
                 appLanguage = AppLanguage.fromCode(prefs[KEY_APP_LANGUAGE]),
@@ -270,7 +273,23 @@ class SettingsRepository(
                 podcastNotificationsEnabled = prefs[KEY_PODCAST_NOTIFICATIONS_ENABLED] ?: false,
             )
         }
-        .stateIn(scope, SharingStarted.Eagerly, AppSettings())
+
+    private val _settings = MutableStateFlow(AppSettings())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private val _isLoaded = MutableStateFlow(false)
+
+    /** `false`, solange [settings] nur die Standardwerte enthält. */
+    val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
+
+    init {
+        scope.launch {
+            storedSettings.collect { stored ->
+                _settings.value = stored
+                _isLoaded.value = true
+            }
+        }
+    }
 
     fun setAppLanguage(language: AppLanguage) {
         scope.launch { dataStore.edit { it[KEY_APP_LANGUAGE] = language.code } }

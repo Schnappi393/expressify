@@ -60,4 +60,7 @@ data class PlayerUiState(
 ) {
     val hasTrack: Boolean get() = trackUri != null
     val isPlaying: Boolean get() = hasTrack && !isPaused
+
+    /** Nur aus der letzten Sitzung gemerkt; Spotify hat noch nicht gemeldet, was wirklich läuft. */
+    val isRemembered: Boolean get() = hasTrack && engine == PlaybackEngine.NONE
 }

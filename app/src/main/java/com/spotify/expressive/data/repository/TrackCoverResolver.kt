@@ -44,6 +44,13 @@ object TrackCoverResolver {
         return cache[trackId]
     }
 
+    /** Übernimmt eine früher aufgelöste Bildadresse, etwa für den letzten Song beim App-Start. */
+    fun remember(imageOrTrackUri: String, imageUrl: String) {
+        if (imageOrTrackUri.startsWith("spotify:track:") && imageUrl.startsWith("http")) {
+            cache.putIfAbsent(imageOrTrackUri.substringAfterLast(':'), imageUrl)
+        }
+    }
+
     suspend fun resolve(imageOrTrackUri: String?): String? {
         if (imageOrTrackUri.isNullOrBlank()) return null
         if (!imageOrTrackUri.startsWith("spotify:track:")) return imageOrTrackUri

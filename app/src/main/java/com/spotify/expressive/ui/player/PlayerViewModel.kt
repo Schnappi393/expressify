@@ -123,6 +123,7 @@ class PlayerViewModel(
     private val previousTrackHistory = ArrayDeque<Pair<String, String?>>()
     private val forwardTrackHistory = ArrayDeque<Pair<String, String?>>()
     private var lastTrackedUri: String? = null
+    private var isLastTrackedConfirmed = false
     private var lastTrackedCoverUrl: String? = null
     private var queueRefreshJob: Job? = null
     private var contextTracksFetchJob: Job? = null
@@ -290,6 +291,14 @@ class PlayerViewModel(
                         lastTrackedCoverUrl = cover
                     }
                 }
+        }
+
+        // Der Song aus der letzten Sitzung zählt erst als gespielt, wenn Spotify ihn bestätigt
+        viewModelScope.launch {
+            playerState
+                .map { it.trackUri.takeUnless { _ -> it.isRemembered } }
+                .distinctUntilChanged()
+                .collect { uri -> if (uri != null && uri == lastTrackedUri) isLastTrackedConfirmed = true }
         }
 
         // Synchronisiere Like-Änderungen aus anderen Screens
@@ -1131,7 +1140,7 @@ class PlayerViewModel(
     private fun updatePreviousTrackHistory(newUri: String, newCoverUrl: String?) {
         val prevUri = lastTrackedUri
         val prevCover = lastTrackedCoverUrl
-        if (prevUri != null && prevUri != newUri) {
+        if (prevUri != null && prevUri != newUri && isLastTrackedConfirmed) {
             if (previousTrackHistory.lastOrNull()?.first == newUri) {
                 // Nutzer ist zum vorherigen Song zurückgesprungen → alten Song für direktes Wieder-Vorswipen merken
                 previousTrackHistory.removeLast()
@@ -1152,6 +1161,7 @@ class PlayerViewModel(
             }
         }
         lastTrackedUri = newUri
+        isLastTrackedConfirmed = !playerState.value.isRemembered
         lastTrackedCoverUrl = newCoverUrl ?: trackCatalog[newUri]?.imageUrl
         refreshPreviousCoverUrl(newUri)
         refreshUpcomingCoverUrls(newUri)

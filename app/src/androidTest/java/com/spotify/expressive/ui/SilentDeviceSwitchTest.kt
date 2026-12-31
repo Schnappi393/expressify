@@ -52,13 +52,14 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 class SilentDeviceSwitchTest {
 
     private val spotify = FakeSpotify()
+    private val authState = MutableStateFlow<AuthState>(AuthState.LoggedIn)
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var manager: SpotifyRemoteManager
 
     @Before
     fun setUp() = runBlocking {
         InstrumentationRegistry.getInstrumentation().targetContext
-            .getSharedPreferences("playback_source", Context.MODE_PRIVATE).edit().clear().commit()
+            .run { listOf("playback_source", "last_song").forEach { getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() } }
         startApp()
         awaitState { it.trackUri == SONG_A && !it.isPaused }
         withContext(Dispatchers.Main) { manager.rememberSession(null, SONGS) }
@@ -263,6 +264,81 @@ class SilentDeviceSwitchTest {
         assertEquals("pc", spotify.active)
     }
 
+    // ------------------------------------------------------------------ Letzter Song beim Öffnen
+
+    @Test
+    fun lastSongIsThereBeforeSpotifyAnswers() = runBlocking {
+        skipTo(SONG_B) { manager.skipNext() }
+        spotify.isOffline = true
+        restartApp()
+        val first = manager.playerState.value
+        assertEquals(SONG_B, first.trackUri)
+        assertEquals("Titel b", first.title)
+        assertEquals("https://example.com/b", first.coverUrl)
+        assertTrue(first.isPaused && first.isRemembered)
+        delay(2_000L)
+        assertEquals(SONG_B, manager.playerState.value.trackUri)
+        spotify.isOffline = false
+        assertTrue(awaitState { !it.isPaused }.trackUri == SONG_B)
+        assertFalse(manager.playerState.value.isRemembered)
+    }
+
+    /** Inzwischen lief etwas anderes: Der gemerkte Song weicht dem echten. */
+    @Test
+    fun rememberedSongGivesWayToTheRealOne() = runBlocking {
+        delay(500L)
+        spotify.phoneIndex = 2
+        restartApp()
+        assertEquals(SONG_A, manager.playerState.value.trackUri)
+        awaitState { it.trackUri == SONG_C && !it.isPaused }
+        assertTrue(spotify.playRequests.isEmpty())
+    }
+
+    /** Nach langer Pause hat Spotify nichts mehr geladen. „Play“ startet trotzdem den angezeigten Song mit Liste. */
+    @Test
+    fun rememberedSongPlaysWhenSpotifyHasNothingLoaded() = runBlocking {
+        skipTo(SONG_B) { manager.skipNext() }
+        withContext(Dispatchers.Main) { manager.setForeground(false) }
+        delay(500L)
+        spotify.nothingLoaded = true
+        restartApp()
+        delay(4_000L)
+        val shown = manager.playerState.value
+        assertTrue("$shown", shown.trackUri == SONG_B && shown.isPaused && shown.isRemembered)
+        withContext(Dispatchers.Main) { manager.togglePlayPause() }
+        awaitState { it.trackUri == SONG_B && !it.isPaused && !it.isRemembered }
+        assertEquals(1, spotify.playRequests.size)
+        assertTrue("position_ms" in spotify.playRequests.single())
+        assertEquals(SONGS, spotify.phoneQueue)
+    }
+
+    /** „Play“ unmittelbar nach dem Öffnen setzt fort, was wirklich geladen ist, nicht den alten Song. */
+    @Test
+    fun playRightAfterOpeningDoesNotRestartTheOldSong() = runBlocking {
+        delay(500L)
+        spotify.phoneIndex = 2
+        restartApp()
+        withContext(Dispatchers.Main) { manager.resume() }
+        awaitState { it.trackUri == SONG_C && !it.isPaused }
+        assertTrue(spotify.playRequests.isEmpty())
+    }
+
+    @Test
+    fun logoutForgetsTheSong() = runBlocking {
+        delay(500L)
+        authState.value = AuthState.LoggedOut
+        awaitState { !it.hasTrack }
+        delay(500L)
+        restartApp()
+        assertFalse(manager.playerState.value.hasTrack)
+    }
+
+    private suspend fun restartApp() {
+        scope.cancel()
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        startApp()
+    }
+
     private suspend fun startApp() {
         val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
         val api = Retrofit.Builder()
@@ -275,7 +351,7 @@ class SilentDeviceSwitchTest {
             manager = SpotifyRemoteManager(
                 context = InstrumentationRegistry.getInstrumentation().targetContext,
                 api = api,
-                authState = MutableStateFlow(AuthState.LoggedIn),
+                authState = authState,
                 settingsFlow = MutableStateFlow(AppSettings()),
                 scope = scope,
                 clientIdProvider = { "" },
@@ -305,7 +381,6 @@ class SilentDeviceSwitchTest {
             private set
 
         @Volatile var phoneIndex = 0
-            private set
 
         @Volatile var pcQueue = emptyList<String>()
             private set
@@ -319,6 +394,10 @@ class SilentDeviceSwitchTest {
         @Volatile var pcReports = false
 
         @Volatile var previousRestarts = false
+        @Volatile var isOffline = false
+
+        /** `true`: Spotify kennt weder ein aktives Gerät noch einen Song. */
+        @Volatile var nothingLoaded = false
 
         /** So viele Player-Befehle beantwortet Spotify noch mit 502. */
         @Volatile var badGateways = 0
@@ -333,6 +412,7 @@ class SilentDeviceSwitchTest {
 
         @Synchronized
         override fun intercept(chain: Interceptor.Chain): Response {
+            if (isOffline) throw java.io.IOException("offline")
             val request = chain.request()
             val path = request.url.encodedPath.removePrefix("/v1/")
             val sent = request.body?.let { body -> Buffer().also(body::writeTo).readUtf8() }.orEmpty()
@@ -346,6 +426,7 @@ class SilentDeviceSwitchTest {
                 path == "me/player/next" -> { move(1); "" }
                 path == "me/player/previous" -> { if (!previousRestarts) move(-1); "" }
                 request.method == "POST" && path == "me/player/queue" -> { enqueue(request.url.queryParameter("uri")!!); "" }
+                path == "me/player" && nothingLoaded -> ""
                 path == "me/player" && active == "pc" && !pcReports ->
                     """{"device":${device("pc", "Computer", true)},"is_playing":false,"item":null}"""
                 path == "me/player" -> {
@@ -389,6 +470,7 @@ class SilentDeviceSwitchTest {
             val uris = json["uris"]?.jsonArray?.map { it.jsonPrimitive.content }
             if (uris == null && json["context_uri"] == null) return
             playRequests += sent
+            nothingLoaded = false
             val songs = uris ?: SONGS
             val index = offset?.get("position")?.jsonPrimitive?.int
                 ?: offset?.get("uri")?.jsonPrimitive?.content?.let(songs::indexOf)
@@ -417,7 +499,8 @@ class SilentDeviceSwitchTest {
             """{"id":"$id","name":"$id","type":"$type","is_active":$active,"volume_percent":50,"supports_volume":true}"""
 
         private fun song(uri: String) =
-            """{"id":"${uri.last()}","name":"Titel ${uri.last()}","uri":"$uri","type":"track","duration_ms":214000,"artists":[]}"""
+            """{"id":"${uri.last()}","name":"Titel ${uri.last()}","uri":"$uri","type":"track","duration_ms":214000,"artists":[],""" +
+                """"album":{"id":"al","name":"Album","images":[{"url":"https://example.com/${uri.last()}"}]}}"""
     }
 
     private companion object {

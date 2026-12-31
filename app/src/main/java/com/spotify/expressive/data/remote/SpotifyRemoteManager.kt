@@ -101,7 +101,10 @@ class SpotifyRemoteManager(
 
     private val appContext = context.applicationContext
 
-    private val _playerState = MutableStateFlow(PlayerUiState())
+    private val lastSongStore = LastSongStore(appContext)
+
+    // Sofort geladen statt im Hintergrund: Schon das erste Bild der App soll den letzten Song zeigen
+    private val _playerState = MutableStateFlow(lastSongStore.load() ?: PlayerUiState())
     override val playerState: StateFlow<PlayerUiState> = _playerState.asStateFlow()
 
     private val _isRemoteConnected = MutableStateFlow(false)
@@ -302,15 +305,27 @@ class SpotifyRemoteManager(
     init {
         scope.launch(Dispatchers.IO) {
             trackReportingDeviceIds += sourceStore.loadReportingDevices()
-            sourceStore.loadSource()?.let { stored -> if (playbackSource == null) playbackSource = stored }
+            sourceStore.loadSource()?.let { stored ->
+                if (playbackSource == null) {
+                    playbackSource = stored
+                    _playerState.value.trackUri?.takeIf { it in stored }?.let { sourceAnchorUri = it }
+                }
+            }
         }
         scope.launch {
             authState.collect { state ->
                 if (state == AuthState.LoggedOut) {
                     playbackSource = null
                     sourceStore.clear()
+                    _playerState.value = PlayerUiState()
+                    lastSongStore.clear()
                 }
             }
+        }
+        scope.launch(Dispatchers.IO) {
+            _playerState
+                .distinctUntilChanged { old, new -> old.withoutPosition() == new.withoutPosition() }
+                .collect { state -> if (!state.isRemembered) rememberSong(state) }
         }
         scope.launch {
             _playerState.map { it.trackUri }.distinctUntilChanged().collect { uri ->
@@ -847,6 +862,12 @@ class SpotifyRemoteManager(
 
     override fun setForeground(foreground: Boolean) {
         isForeground.value = foreground
+        // Die Position wird sonst nur bei Songwechsel und Pause gespeichert
+        if (!foreground) scope.launch(Dispatchers.IO) { rememberSong(_playerState.value) }
+    }
+
+    private fun rememberSong(state: PlayerUiState) {
+        if (authState.value != AuthState.LoggedOut) lastSongStore.save(state.snapshotPosition())
     }
 
     override fun syncActiveDevice(devices: List<PlaybackDevice>) {
@@ -1120,7 +1141,9 @@ class SpotifyRemoteManager(
     private suspend fun prepareSwitch(switch: DeviceSwitch, device: PlaybackDevice): Boolean {
         val shown = switch.before.trackUri?.takeIf { it.isNotBlank() }
         val leavingSilent = switch.previousExternal && isSilent(switch.previousDeviceId, type = null)
-        var positionKnown = true
+        // Ein nur gemerkter Song darf nicht starten, solange vielleicht längst ein anderer läuft
+        val isConfirmed = !switch.before.isRemembered
+        var positionKnown = isConfirmed
         if (leavingSilent) {
             val queue = withTimeoutOrNull(SILENT_QUEUE_TIMEOUT_MS) { queueOrNull() }
             val playing = queue?.currentlyPlaying?.uri
@@ -1129,7 +1152,7 @@ class SpotifyRemoteManager(
                 switch.resumePositionMs = 0L
                 positionKnown = false
             } else {
-                positionKnown = shown != null && shown != guessedTrackUri && !switch.before.isPastEnd(SystemClock.elapsedRealtime())
+                positionKnown = isConfirmed && shown != null && shown != guessedTrackUri && !switch.before.isPastEnd(SystemClock.elapsedRealtime())
             }
             val uri = switch.resumeUri
             if (uri != null && playbackSource?.contains(uri) != true) {
@@ -1301,6 +1324,7 @@ class SpotifyRemoteManager(
         val source = playbackSource ?: return false
         val shown = _playerState.value.trackUri
         val expected = optimisticGate.target
+        if (expected == null && _playerState.value.isRemembered) return false
         // Ohne Vorgabe kennt bei Zufallswiedergabe oder eingereihten Songs nur der Player den nächsten
         if (expected == null && (_playerState.value.isShuffling || (step > 0 && userQueuedUris.isNotEmpty()))) return false
         val anchor = shown.takeIf { it in source } ?: sourceAnchorUri
@@ -1587,6 +1611,10 @@ class SpotifyRemoteManager(
         val keepPosition = verdict == OptimisticPlaybackGate.RemoteVerdict.ACCEPT_KEEP_POSITION
         val incoming = state.toUiState()
         _playerState.update { current ->
+            // Frisch gestartet kennt die Spotify-App oft noch keinen Song. Der letzte bleibt dann sichtbar
+            if (!incoming.hasTrack && current.hasTrack) {
+                return@update current.snapshotPosition().copy(isPaused = true, engine = PlaybackEngine.NONE)
+            }
             val merged = if (keepPosition && current.trackUri == incoming.trackUri) {
                 incoming.copy(
                     playbackPosition = current.playbackPosition,
@@ -2067,7 +2095,8 @@ class SpotifyRemoteManager(
         DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "resume()")
         playbackCommandEpoch.incrementAndGet()
         val localState = _playerState.value
-        val hasValidLocalTrack = !localState.trackUri.isNullOrBlank()
+        val hasValidLocalTrack = !localState.trackUri.isNullOrBlank() && !localState.isRemembered
+        var rememberedStart: PlayRequest? = null
         val connectedRemote = appRemote?.takeIf { it.isConnected }
 
         if (isExternalDeviceActive.value || !hasValidLocalTrack || connectedRemote == null) {
@@ -2077,9 +2106,9 @@ class SpotifyRemoteManager(
             // Nur wenn wir lokal noch gar keinen Track kennen, vorab GET /v1/me/player aufrufen.
             // Sonst sofort Play() feuern und einen ganzen Roundtrip sparen!
             if (!hasValidLocalTrack) {
-                val webPlayback = withContext(Dispatchers.IO) {
-                    runCatching { api.getPlaybackState().body() }.getOrNull()
-                }
+                val webResponse = withContext(Dispatchers.IO) { runCatching { api.getPlaybackState() }.getOrNull() }
+                val webPlayback = webResponse?.body()
+                val isNothingLoaded = webResponse?.isSuccessful == true && webPlayback?.item == null
                 if (webPlayback != null) {
                     val remoteDev = webPlayback.device
                     if (remoteDev?.id != null && !remoteDev.isRestricted) {
@@ -2091,7 +2120,13 @@ class SpotifyRemoteManager(
                     }
                     if (webPlayback.item != null) _playerState.value = webPlayback.toUiState()
                     resolvedTrackUri = webPlayback.item?.uri?.takeIf { it.isNotBlank() } ?: resolvedTrackUri
-                    resolvedPosMs = (webPlayback.progressMs ?: resolvedPosMs).coerceAtLeast(0L)
+                    if (webPlayback.item != null) resolvedPosMs = (webPlayback.progressMs ?: resolvedPosMs).coerceAtLeast(0L)
+                }
+                // Spotify hat nichts mehr geladen: den angezeigten Song samt Playlist wieder starten
+                if (isNothingLoaded && localState.isRemembered && !isExternalDeviceActive.value) {
+                    val uri = localState.trackUri.orEmpty()
+                    noteNewStart()
+                    rememberedStart = playbackSource?.requestAt(uri, resolvedPosMs, MAX_URIS) ?: singleItemRequest(uri, resolvedPosMs)
                 }
             }
 
@@ -2101,7 +2136,9 @@ class SpotifyRemoteManager(
             var resumeError: Throwable? = null
             withContext(Dispatchers.IO) {
                 val resumeOutcome = runCatching {
-                    withActiveDevice(allowRestrictionRecovery = true) { deviceId -> api.play(PlayRequest(), deviceId) }
+                    withActiveDevice(allowRestrictionRecovery = true) { deviceId ->
+                        api.play(rememberedStart ?: PlayRequest(), deviceId)
+                    }
                 }
                 if (resumeOutcome.isFailure) {
                     val err = resumeOutcome.exceptionOrNull()
@@ -2246,7 +2283,7 @@ class SpotifyRemoteManager(
         awaitRunningSwitch()
         if (skipOnSilentDevice(step = 1)) return
         playbackCommandEpoch.incrementAndGet()
-        val priorUri = if (optimisticGate.target == null) _playerState.value.trackUri else null
+        val priorUri = if (optimisticGate.target == null) _playerState.value.takeUnless { it.isRemembered }?.trackUri else null
         val reportedUriBefore = lastRemoteReport?.uri
         val fallbackList = managedFallbackUris
         val curIdx = managedFallbackIndex
@@ -2302,7 +2339,7 @@ class SpotifyRemoteManager(
         val reportedUriBefore = lastRemoteReport?.uri
         val restartsSong = previousRestartsSong()
         playbackCommandEpoch.incrementAndGet()
-        val priorUri = if (optimisticGate.target == null) _playerState.value.trackUri else null
+        val priorUri = if (optimisticGate.target == null) _playerState.value.takeUnless { it.isRemembered }?.trackUri else null
         val fallbackList = managedFallbackUris
         val curIdx = managedFallbackIndex
         if (fallbackList.isNotEmpty() && curIdx in fallbackList.indices) {
@@ -3159,7 +3196,12 @@ class SpotifyRemoteManager(
                 lastWebDisallows = null
                 activeConnectDeviceId = null
                 isExternalDeviceActive.value = false
-                _playerState.update { it.snapshotPosition().copy(isPaused = true, engine = PlaybackEngine.WEB_API) }
+                _playerState.update {
+                    it.snapshotPosition().copy(
+                        isPaused = true,
+                        engine = if (it.isRemembered) PlaybackEngine.NONE else PlaybackEngine.WEB_API,
+                    )
+                }
                 return true
             }
             val body = response.body() ?: return false
@@ -3238,7 +3280,8 @@ class SpotifyRemoteManager(
 
     private fun lookUpSilentTrack(body: PlaybackStateDto, nowMs: Long) {
         val shown = _playerState.value
-        val intervalMs = if (!shown.hasTrack || shown.isPastEnd(nowMs)) SILENT_LOOKUP_URGENT_MS else SILENT_LOOKUP_INTERVAL_MS
+        val isUnknown = !shown.hasTrack || shown.isRemembered
+        val intervalMs = if (isUnknown || shown.isPastEnd(nowMs)) SILENT_LOOKUP_URGENT_MS else SILENT_LOOKUP_INTERVAL_MS
         if (silentTrackLookupJob?.isActive == true || nowMs - lastSilentTrackLookupMs < intervalMs) return
         lastSilentTrackLookupMs = nowMs
         val epoch = playbackCommandEpoch.get()
@@ -3253,7 +3296,14 @@ class SpotifyRemoteManager(
             }
             val uri = track?.uri ?: return@launch
             val foundAtMs = SystemClock.elapsedRealtime()
-            if (playbackCommandEpoch.get() != epoch || uri == _playerState.value.trackUri) return@launch
+            if (playbackCommandEpoch.get() != epoch) return@launch
+            if (uri == _playerState.value.trackUri) {
+                if (_playerState.value.isRemembered) {
+                    guessedTrackUri = uri
+                    _playerState.update { it.asPlaying().copy(engine = PlaybackEngine.WEB_API) }
+                }
+                return@launch
+            }
             if (!optimisticGate.shouldAcceptWebState(uri, isPlaying = true, progressMs = 0L, nowMs = foundAtMs)) return@launch
             optimisticGate.webStateAccepted(foundAtMs)
             val incoming = body.copy(item = track, isPlaying = true, progressMs = 0L).toUiState(foundAtMs)

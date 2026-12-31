@@ -147,7 +147,7 @@ class SpotifyWidgetActionReceiver : BroadcastReceiver() {
 
 /** Springt von der laufenden Position aus; der Widget-Stand zeigt nur die Position der letzten Player-Meldung. */
 private suspend fun AppContainer.seekByOrTo(offsetMs: Long, fallbackTargetMs: Long) {
-    if (playbackController.playerState.value.hasTrack) {
+    if (playbackController.playerState.value.run { hasTrack && !isRemembered }) {
         playbackController.seekToRelative(offsetMs)
     } else {
         playbackController.seekTo(fallbackTargetMs)

@@ -18,15 +18,20 @@ import com.spotify.expressive.data.lyrics.LyricsTranslationManager
 import com.spotify.expressive.data.remote.SpotifyRemoteManager
 import com.spotify.expressive.data.repository.SpotifyLibraryRepository
 import com.spotify.expressive.data.sensor.SensorGestureManager
+import com.spotify.expressive.data.settings.AccentPreset
 import com.spotify.expressive.data.settings.SettingsRepository
 import com.spotify.expressive.data.update.ChangelogManager
 import com.spotify.expressive.diagnostics.DiagnosticsNetworkInterceptor
+import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.repository.AuthRepository
+import com.spotify.expressive.domain.repository.AuthState
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaybackController
 import com.spotify.expressive.system.MusicAlarmManager
 import com.spotify.expressive.system.PodcastEpisodeMonitor
 import com.spotify.expressive.system.SpotifyQuickSettingsTileService
+import com.spotify.expressive.ui.theme.AlbumColorsStore
+import com.spotify.expressive.ui.theme.AlbumPaletteExtractor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +39,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -255,15 +263,36 @@ class AppContainer(context: Context) {
         scope = appScope,
     )
 
+    private val albumColorsStore = AlbumColorsStore(appContext).apply { restore() }
+
+    /** Wartet, bis Anmeldung und Einstellungen gelesen sind und das erste Bild richtig aussehen kann. */
+    suspend fun awaitStartData() {
+        settingsRepository.isLoaded.first { it }
+        authManager.authState.first { it != AuthState.Loading }
+    }
+
     init {
+        // Auch im Hintergrund, damit die gespeicherten Farben immer zum gespeicherten Song gehören
+        appScope.launch {
+            combine(remoteManager.playerState, settingsRepository.settings) { state, settings ->
+                state.coverUrl.takeIf { settings.accentPreset == AccentPreset.DYNAMIC_ALBUM }
+            }
+                .distinctUntilChanged()
+                .collectLatest { coverUrl ->
+                    if (coverUrl.isNullOrBlank()) return@collectLatest
+                    AlbumPaletteExtractor.extract(appContext, coverUrl)?.let { albumColorsStore.save(coverUrl, it) }
+                }
+        }
         appScope.launch {
             remoteManager.playerState
-                .map { it.isPlaying to it.trackUri }
+                .map { Triple(it.isPlaying, it.trackUri, it.isRemembered) }
                 .distinctUntilChanged()
-                .collect { (playing, _) ->
+                .collect { (playing, _, _) ->
                     val ps = remoteManager.playerState.value
-                    listeningHistoryRepository.onPlaybackSnapshot(ps)
                     SpotifyQuickSettingsTileService.requestTileUpdate(appContext)
+                    // Ein nur gemerkter Song wird gerade nicht gehört
+                    listeningHistoryRepository.onPlaybackSnapshot(if (ps.isRemembered) PlayerUiState() else ps)
+                    if (ps.isRemembered) return@collect
                     if (playing) {
                         equalizerManager.bindIfActive(0)
                     }
@@ -286,7 +315,7 @@ class AppContainer(context: Context) {
             while (isActive) {
                 delay(15_000L)
                 val ps = remoteManager.playerState.value
-                if (ps.isPlaying) {
+                if (ps.isPlaying && !ps.isRemembered) {
                     listeningHistoryRepository.onPlaybackSnapshot(ps)
                 }
             }

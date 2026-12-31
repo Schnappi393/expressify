@@ -35,8 +35,8 @@ data class ChangelogFeatureItem(
 @Immutable
 data class ChangelogUiState(
     val shouldShowWhatsNew: Boolean = false,
-    val currentVersionName: String = "1.10.11",
-    val currentVersionCode: Long = 28L,
+    val currentVersionName: String = "1.10.12",
+    val currentVersionCode: Long = 29L,
     val lastSeenVersionName: String? = null,
     val isLoadingGitHubNotes: Boolean = false,
     val githubReleaseTitle: String? = null,

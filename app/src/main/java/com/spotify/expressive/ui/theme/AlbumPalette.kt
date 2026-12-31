@@ -45,6 +45,9 @@ object AlbumPaletteExtractor {
         return cache.get(normalized)
     }
 
+    /** Übernimmt früher ausgewertete Farben, siehe [AlbumColorsStore]. */
+    internal fun remember(urls: Set<String>, colors: AlbumColors) = urls.forEach { cache.put(it, colors) }
+
     /** Wärmt Palette & Cache im Hintergrund vor (z. B. für das nächste Cover in der Warteschlange). */
     suspend fun preload(context: Context, url: String?) {
         if (url.isNullOrBlank() || getCached(url) != null) return
