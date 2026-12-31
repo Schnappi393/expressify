@@ -6,13 +6,13 @@
 
 **Cliente nativo do Spotify para Android com design Material 3 Expressive**
 
-[![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
+[![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#recursos)
-[![Release](https://img.shields.io/badge/Version-v1.10.2-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.2)
+[![Release](https://img.shields.io/badge/Version-v1.10.6-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.10.6)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurar-seu-próprio-client-id-gratuito-do-spotify)
-[![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
+[![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
-[Baixar (Última versão)](https://github.com/Schnappi393/spotify-expressive/releases/latest) · [Capturas](#capturas-de-tela) · [Recursos](#recursos) · [Instalação](#instalação-e-configuração) · [Versões](https://github.com/Schnappi393/spotify-expressive/releases)
+[Baixar (Última versão)](https://github.com/Schnappi393/expressify/releases/latest) · [Capturas](#capturas-de-tela) · [Recursos](#recursos) · [Instalação](#instalação-e-configuração) · [Versões](https://github.com/Schnappi393/expressify/releases)
 
 </div>
 
@@ -26,7 +26,7 @@ O **Expressify** é um cliente nativo moderno para Android feito para a sua cont
 
 - **Reprodução Dual-Engine:** Controle local sem latência via *Spotify App Remote SDK* oficial com fallback automático para a *Spotify Web API* (incluindo Spotify Connect para PC, caixas de som e smartwatch).
 - **Sem limite de 5 usuários:** Use seu próprio Client ID gratuito do Spotify (OAuth 2.0 PKCE, sem Client Secret) para usar o app permanentemente sem restrições.
-- **Compacto e rápido:** APK `arm64-v8a` otimizado com R8 (~16 MB) e atualizador automático integrado.
+- **Compacto e rápido:** APK `arm64-v8a` otimizado com R8 (~17 MB) e atualizador automático integrado.
 
 ---
 
@@ -58,7 +58,7 @@ O **Expressify** é um cliente nativo moderno para Android feito para a sua cont
 
 ### Reprodução, letras e áudio
 - **UI otimista de 0ms e troca instantânea:** Resposta imediata ao tocar/pular e polling preditivo no fim da faixa para trocar capa, título e letra junto com o áudio.
-- **Letras ao vivo e tradução offline:** Letras sincronizadas palavra por palavra e tradução local gratuita com Google ML Kit (DE / EN / ES / FR).
+- **Letras ao vivo e tradução offline:** Letras sincronizadas palavra por palavra e tradução local gratuita com Google ML Kit (DE / EN / ES / FR / IT / PT / TR).
 - **Equalizador de 5 bandas e perfis automáticos:** Predefinições refinadas (Harman/IEM, Open-Back Warmth, Vocal/Podcast), reforço de graves e troca automática por saída de áudio.
 - **Sleep Timer com fade-out suave:** Reduz gradualmente o volume nos últimos 15, 30 ou 60 segundos e restaura o volume depois.
 - **Spotify Connect Hub:** Troca rápida entre celular, PC, caixas de som e smartwatch com controle pelos botões físicos de volume.
@@ -88,7 +88,7 @@ O **Expressify** é um cliente nativo moderno para Android feito para a sua cont
 ---
 
 ### 1. Baixar e instalar o APK
-1. Acesse a **[página de Releases](https://github.com/Schnappi393/spotify-expressive/releases/latest)** e baixe o último `Expressify-v*.apk` (~16 MB).
+1. Acesse a **[página de Releases](https://github.com/Schnappi393/expressify/releases/latest)** e baixe o último `Expressify-v*.apk` (~17 MB).
 2. Toque no arquivo APK baixado.
 3. Se o Android solicitar, permita **"Instalar apps desconhecidos"** para o seu navegador ou gerenciador de arquivos e toque em **Instalar**.
 4. Abra o **Expressify** (futuras atualizações podem ser feitas pelo atualizador integrado nas Configurações).
@@ -105,7 +105,7 @@ A configuração leva cerca de **2 minutos** uma única vez (todos os valores po
    Abra o painel pelo botão do app (ou acesse [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)) e entre com sua conta normal do Spotify.
 2. **Crie um novo app (`Create app`)**  
    Clique em **Create app** e preencha os campos básicos:
-   - **App name:** ex. `My Spotify`
+   - **App name:** ex. `Expressify`
    - **App description:** ex. `Music player`
    - **Website:** deixe em branco
 3. **Insira estes valores exatos**

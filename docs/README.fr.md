@@ -6,13 +6,13 @@
 
 **Client Spotify natif pour Android au design Material 3 Expressive**
 
-[![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
+[![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#fonctionnalités)
-[![Release](https://img.shields.io/badge/Version-v1.10.2-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.2)
+[![Release](https://img.shields.io/badge/Version-v1.10.6-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.10.6)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurer-votre-propre-client-id-spotify-gratuit)
-[![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
+[![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
-[Télécharger (Dernière version)](https://github.com/Schnappi393/spotify-expressive/releases/latest) · [Captures](#captures-décran) · [Fonctionnalités](#fonctionnalités) · [Installation](#installation-et-configuration) · [Versions](https://github.com/Schnappi393/spotify-expressive/releases)
+[Télécharger (Dernière version)](https://github.com/Schnappi393/expressify/releases/latest) · [Captures](#captures-décran) · [Fonctionnalités](#fonctionnalités) · [Installation](#installation-et-configuration) · [Versions](https://github.com/Schnappi393/expressify/releases)
 
 </div>
 
@@ -58,7 +58,7 @@
 
 ### Lecture, paroles & audio
 - **UI optimiste 0ms & changement de piste instantané :** Réaction immédiate au lancement/saut et interrogation prédictive en fin de morceau pour synchroniser pochette, titre et paroles avec l'audio.
-- **Paroles live & traduction hors ligne :** Synchronisation mot par mot et traduction locale gratuite via Google ML Kit (DE / EN / ES / FR).
+- **Paroles live & traduction hors ligne :** Synchronisation mot par mot et traduction locale gratuite via Google ML Kit (DE / EN / ES / FR / IT / PT / TR).
 - **Égaliseur 5 bandes & profils auto :** Préréglages soignés (Harman/IEM, Open-Back Warmth, Vocal/Podcast), bass boost et changement automatique selon la sortie audio.
 - **Minuterie de sommeil avec fondu :** Baisse progressive du volume pendant les 15, 30 ou 60 dernières secondes avec restauration automatique.
 - **Spotify Connect Hub :** Bascule rapide entre smartphone, PC, enceintes et montre connectée avec gestion par les touches de volume.
@@ -88,7 +88,7 @@
 ---
 
 ### 1. Télécharger & installer l'APK
-1. Ouvrez la **[page Releases](https://github.com/Schnappi393/spotify-expressive/releases/latest)** et téléchargez la dernière `Expressify-v*.apk` (~16 Mo).
+1. Ouvrez la **[page Releases](https://github.com/Schnappi393/expressify/releases/latest)** et téléchargez la dernière `Expressify-v*.apk` (~16 Mo).
 2. Touchez le fichier APK téléchargé.
 3. Si Android le demande, autorisez **« Installer des applications inconnues »** pour votre navigateur ou gestionnaire de fichiers puis touchez **Installer**.
 4. Ouvrez **Expressify** (les prochaines mises à jour se font depuis l'outil intégré dans les Paramètres).
@@ -105,7 +105,7 @@ La configuration prend environ **2 minutes** une seule fois (toutes les valeurs 
    Ouvrez le tableau de bord depuis l'app (ou sur [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)) et connectez-vous avec votre compte Spotify habituel.
 2. **Créez une nouvelle app (`Create app`)**  
    Cliquez sur **Create app** et remplissez les champs de base :
-   - **App name :** ex. `My Spotify`
+   - **App name :** ex. `Expressify`
    - **App description :** ex. `Music player`
    - **Website :** laisser vide
 3. **Saisissez ces valeurs exactes**

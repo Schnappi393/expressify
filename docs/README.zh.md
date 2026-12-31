@@ -6,13 +6,13 @@
 
 **采用 Material 3 Expressive 设计的原生 Android Spotify 客户端**
 
-[![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
+[![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#功能特性)
-[![Release](https://img.shields.io/badge/Version-v1.10.2-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.2)
+[![Release](https://img.shields.io/badge/Version-v1.10.6-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.10.6)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-配置你自己的免费-spotify-client-id)
-[![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
+[![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
-[下载最新版本](https://github.com/Schnappi393/spotify-expressive/releases/latest) · [应用截图](#应用截图) · [功能特性](#功能特性) · [安装与配置](#安装与配置) · [版本记录](https://github.com/Schnappi393/spotify-expressive/releases)
+[下载最新版本](https://github.com/Schnappi393/expressify/releases/latest) · [应用截图](#应用截图) · [功能特性](#功能特性) · [安装与配置](#安装与配置) · [版本记录](https://github.com/Schnappi393/expressify/releases)
 
 </div>
 
@@ -26,7 +26,7 @@
 
 - **双引擎播放：** 通过官方 *Spotify App Remote SDK* 实现本地零延迟控制，并无缝回退到 *Spotify Web API*（支持电脑、音箱和智能手表的 Spotify Connect）。
 - **突破 5 人限制：** 使用你自己的免费 Spotify Client ID（OAuth 2.0 PKCE，无需 Client Secret），任何人都可以长期自由使用。
-- **小巧快速：** 经过 R8 优化的 `arm64-v8a` 发行版 APK（约 16 MB），内置应用内自动更新器。
+- **小巧快速：** 经过 R8 优化的 `arm64-v8a` 发行版 APK（约 17 MB），内置应用内自动更新器。
 
 ---
 
@@ -58,7 +58,7 @@
 
 ### 播放、歌词与音效
 - **0ms 乐观更新与即时切歌：** 点击播放/切歌即刻响应，并在歌曲接近结尾时进行预测性轮询，让封面、标题与歌词与音频同步切换。
-- **实时歌词与离线翻译：** 支持逐字高亮同步歌词及 Google ML Kit 免费本地翻译（DE / EN / ES / FR）。
+- **实时歌词与离线翻译：** 支持逐字高亮同步歌词及 Google ML Kit 免费本地翻译（DE / EN / ES / FR / IT / PT / TR）。
 - **5 段均衡器与自动设备配置：** 内置精致预设（Harman/IEM、Open-Back Warmth、人声/播客）、低音增强及按输出设备自动切换。
 - **睡眠定时器渐弱：** 在最后 15、30 或 60 秒平滑降低音量，之后自动恢复音量。
 - **Spotify Connect 中心：** 在手机、电脑、音箱和智能手表之间快速切换，支持实体音量键控制。
@@ -88,7 +88,7 @@
 ---
 
 ### 1. 下载并安装 APK
-1. 打开 **[Releases 页面](https://github.com/Schnappi393/spotify-expressive/releases/latest)** 并下载最新的 `Expressify-v*.apk`（约 16 MB）。
+1. 打开 **[Releases 页面](https://github.com/Schnappi393/expressify/releases/latest)** 并下载最新的 `Expressify-v*.apk`（约 17 MB）。
 2. 点击已下载的 APK 文件。
 3. 如系统提示，请允许浏览器或文件管理器 **“安装未知应用”**，然后点击 **安装**。
 4. 打开 **Expressify**（后续更新可在设置中直接使用内置更新器）。
@@ -105,7 +105,7 @@
    在应用内点击按钮（或访问 [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)），使用你的 Spotify 账号登录。
 2. **创建新应用（`Create app`）**  
    点击 **Create app**，按以下示例填写基本信息：
-   - **App name：** 例如 `My Spotify`
+   - **App name：** 例如 `Expressify`
    - **App description：** 例如 `Music player`
    - **Website：** 留空即可
 3. **准确填入以下字段**

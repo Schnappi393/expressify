@@ -6,13 +6,13 @@
 
 **Material 3 Expressive デザインのネイティブ Android 用 Spotify クライアント**
 
-[![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
+[![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#主な機能)
-[![Release](https://img.shields.io/badge/Version-v1.10.2-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/spotify-expressive/releases/tag/v1.10.2)
+[![Release](https://img.shields.io/badge/Version-v1.10.6-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.10.6)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-無料の独自-spotify-client-id-を設定する)
-[![APK](https://img.shields.io/badge/APK-~16%20MB-orange)](https://github.com/Schnappi393/spotify-expressive/releases/latest)
+[![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
-[最新リリースをダウンロード](https://github.com/Schnappi393/spotify-expressive/releases/latest) · [スクリーンショット](#スクリーンショット) · [主な機能](#主な機能) · [インストール](#インストールと初期設定) · [リリース一覧](https://github.com/Schnappi393/spotify-expressive/releases)
+[最新リリースをダウンロード](https://github.com/Schnappi393/expressify/releases/latest) · [スクリーンショット](#スクリーンショット) · [主な機能](#主な機能) · [インストール](#インストールと初期設定) · [リリース一覧](https://github.com/Schnappi393/expressify/releases)
 
 </div>
 
@@ -26,7 +26,7 @@
 
 - **デュアルエンジン再生:** 公式 *Spotify App Remote SDK* による低遅延ローカル制御と *Spotify Web API* のシームレスなフォールバック（PC・スピーカー・スマートウォッチとの Spotify Connect に対応）。
 - **5 ユーザー制限なし:** ご自身の無料 Spotify Client ID（OAuth 2.0 PKCE・Client Secret 不要）を使うことで、制限なくずっと利用できます。
-- **軽量・高速:** R8 最適化済みの `arm64-v8a` APK（約 16 MB）と内蔵アップデータを搭載。
+- **軽量・高速:** R8 最適化済みの `arm64-v8a` APK（約 17 MB）と内蔵アップデータを搭載。
 
 ---
 
@@ -58,7 +58,7 @@
 
 ### 再生・歌詞・オーディオ
 - **0ms オプティミスティック UI & 高速曲切り替え:** 再生・スキップ時の即時表示と曲終盤の予測ポーリングにより、ジャケット・曲名・歌詞が音声とほぼ同時に切り替わります。
-- **ライブ同期歌詞 & オフライン翻訳:** 単語単位のハイライトと Google ML Kit による無料ローカル翻訳（DE / EN / ES / FR）。
+- **ライブ同期歌詞 & オフライン翻訳:** 単語単位のハイライトと Google ML Kit による無料ローカル翻訳（DE / EN / ES / FR / IT / PT / TR）。
 - **5 バンドイコライザー & 自動プロファイル:** Harman/IEM・Open-Back Warmth・Vocal/Podcast などのプリセット、バスブースト、出力デバイスごとの自動切替。
 - **フェードアウト付きスリープタイマー:** 終了前 15 / 30 / 60 秒で音量を徐々に下げ、再開時に自動で復元。
 - **Spotify Connect ハブ:** スマホ・PC・スピーカー・スマートウォッチ間を素早く切替（物理音量キー対応）。
@@ -88,7 +88,7 @@
 ---
 
 ### 1. APK のダウンロードとインストール
-1. **[Releases ページ](https://github.com/Schnappi393/spotify-expressive/releases/latest)** から最新の `Expressify-v*.apk`（約 16 MB）をダウンロードします。
+1. **[Releases ページ](https://github.com/Schnappi393/expressify/releases/latest)** から最新の `Expressify-v*.apk`（約 17 MB）をダウンロードします。
 2. ダウンロードした APK ファイルをタップします。
 3. 確認が表示されたら、ブラウザまたはファイルマネージャの **「この提供元のアプリを許可」** をオンにし、**インストール**をタップします。
 4. **Expressify** を開きます（以降の更新は設定内のアップデータから行えます）。
@@ -105,7 +105,7 @@
    アプリ内のボタン（または [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)）から開き、普段の Spotify アカウントでログインします。
 2. **新しいアプリを作成（`Create app`）**  
    **Create app** をクリックし、基本項目を入力します：
-   - **App name:** 例：`My Spotify`
+   - **App name:** 例：`Expressify`
    - **App description:** 例：`Music player`
    - **Website:** 空欄のままでOK
 3. **以下の値を正確に入力**
