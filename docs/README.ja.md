@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#主な機能)
-[![Release](https://img.shields.io/badge/Version-v1.10.8-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.10.8)
+[![Release](https://img.shields.io/badge/Version-v1.10.10-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.10.10)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-無料の独自-spotify-client-id-を設定する)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
