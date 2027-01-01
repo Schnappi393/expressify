@@ -70,6 +70,9 @@ import com.spotify.expressive.data.repository.DuplicateTrackOccurrence
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.PlaylistIndexRepository
+import com.spotify.expressive.ui.components.AlreadyInPlaylist
+import com.spotify.expressive.ui.components.AlreadyInPlaylistDialog
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
@@ -471,6 +474,7 @@ fun BatchAddTracksToPlaylistSheet(
     onAdded: (playlistName: String, count: Int) -> Unit,
     onError: (String) -> Unit,
     onDismiss: () -> Unit,
+    playlistIndex: PlaylistIndexRepository? = null,
 ) {
     val strings = LocalAppStrings.current
     val actionTexts = strings.playlistActionTexts
@@ -480,6 +484,23 @@ fun BatchAddTracksToPlaylistSheet(
     var isLoading by remember { mutableStateOf(true) }
     var isSubmitting by remember { mutableStateOf(false) }
     var writablePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var alreadyIn by remember { mutableStateOf<AlreadyInPlaylist?>(null) }
+    // Weggewischt, während noch geprüft oder hinzugefügt wird: Das läuft zu Ende, danach muss das Sheet ganz weg
+    var isSwipedAway by remember { mutableStateOf(false) }
+
+    suspend fun addTo(playlist: Playlist, chosenTracks: List<Track>) {
+        libraryRepository.addTracksToPlaylistBatch(playlist.id, chosenTracks)
+            .onSuccess {
+                isSubmitting = false
+                onAdded(playlist.name, chosenTracks.size)
+                onDismiss()
+            }
+            .onFailure { err ->
+                isSubmitting = false
+                onError(currentAppStrings.errorText(err, actionTexts.songsNotAdded))
+                if (isSwipedAway) onDismiss()
+            }
+    }
 
     LaunchedEffect(Unit) {
         isLoading = true
@@ -493,7 +514,7 @@ fun BatchAddTracksToPlaylistSheet(
 
     ModalBottomSheet(
         properties = expressiveSheetProperties(),
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        onDismissRequest = { if (isSubmitting) isSwipedAway = true else onDismiss() },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -539,17 +560,16 @@ fun BatchAddTracksToPlaylistSheet(
                                 if (isSubmitting) return@Surface
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 isSubmitting = true
+                                val checkedTracks = tracks
                                 scope.launch {
-                                    libraryRepository.addTracksToPlaylistBatch(playlist.id, tracks)
-                                        .onSuccess {
-                                            isSubmitting = false
-                                            onAdded(playlist.name, tracks.size)
-                                            onDismiss()
-                                        }
-                                        .onFailure { err ->
-                                            isSubmitting = false
-                                            onError(currentAppStrings.errorText(err, actionTexts.songsNotAdded))
-                                        }
+                                    // Lässt sich der Inhalt nicht prüfen, wird ohne Rückfrage hinzugefügt
+                                    val existing = playlistIndex?.findExisting(playlist, checkedTracks)?.getOrNull().orEmpty()
+                                    if (existing.isEmpty()) {
+                                        addTo(playlist, checkedTracks)
+                                    } else {
+                                        isSubmitting = false
+                                        alreadyIn = AlreadyInPlaylist(playlist, checkedTracks, existing)
+                                    }
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
@@ -597,6 +617,25 @@ fun BatchAddTracksToPlaylistSheet(
                 }
             }
         }
+    }
+
+    alreadyIn?.let { (playlist, checkedTracks, existing) ->
+        AlreadyInPlaylistDialog(
+            playlistName = playlist.name,
+            tracks = checkedTracks,
+            existing = existing,
+            onAdd = { chosenTracks ->
+                alreadyIn = null
+                if (!isSubmitting) {
+                    isSubmitting = true
+                    scope.launch { addTo(playlist, chosenTracks) }
+                }
+            },
+            onDismiss = {
+                alreadyIn = null
+                if (isSwipedAway) onDismiss()
+            },
+        )
     }
 }
 

@@ -34,6 +34,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +52,7 @@ import com.spotify.expressive.data.mixes.SmartMix
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.ExpressivePlayShuffleSplitButton
+import com.spotify.expressive.ui.components.LocalSongMenuHandler
 import com.spotify.expressive.ui.components.TrackRowItem
 import com.spotify.expressive.ui.components.formatTotalDurationGerman
 import com.spotify.expressive.ui.components.expressiveSheetProperties
@@ -340,21 +345,27 @@ fun SmartMixDetailSheet(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            val menuHandler = LocalSongMenuHandler.current
+            val currentOnDismiss by rememberUpdatedState(onDismiss)
+            CompositionLocalProvider(
+                LocalSongMenuHandler provides remember(menuHandler) { menuHandler?.closingFirst { currentOnDismiss() } },
             ) {
-                itemsIndexed(mix.tracks, key = { idx, t -> "mix_${mix.id}_${t.id}_$idx" }) { index, track ->
-                    TrackRowItem(
-                        track = track,
-                        isPlayingThisTrack = track.uri == currentPlayingTrackUri,
-                        isLiked = null,
-                        indexBadge = index + 1,
-                        onClick = { onPlayTrack(track, index) },
-                        swipeEnabled = false,
-                    )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(mix.tracks, key = { idx, t -> "mix_${mix.id}_${t.id}_$idx" }) { index, track ->
+                        TrackRowItem(
+                            track = track,
+                            isPlayingThisTrack = track.uri == currentPlayingTrackUri,
+                            isLiked = null,
+                            indexBadge = index + 1,
+                            onClick = { onPlayTrack(track, index) },
+                            swipeEnabled = false,
+                        )
+                    }
                 }
             }
         }

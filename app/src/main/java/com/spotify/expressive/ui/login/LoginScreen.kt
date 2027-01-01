@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -106,6 +107,7 @@ import com.spotify.expressive.data.SpotifyConfig
 import com.spotify.expressive.data.settings.AppLanguage
 import com.spotify.expressive.domain.repository.AuthError
 import com.spotify.expressive.ui.i18n.LocalAppStrings
+import com.spotify.expressive.ui.i18n.featureTexts
 import com.spotify.expressive.ui.i18n.resolveAppLanguage
 import com.spotify.expressive.ui.i18n.support
 import kotlinx.coroutines.delay
@@ -127,6 +129,7 @@ fun LoginScreen(
     onSelectLanguage: (AppLanguage) -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     error: AuthError? = null,
+    hasSharedContent: Boolean = false,
     onClientIdEdited: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -382,6 +385,31 @@ fun LoginScreen(
                         imageVector = Icons.Filled.BugReport,
                         contentDescription = strings.loginDiagnosticsCd,
                     )
+                }
+            }
+
+            if (hasSharedContent) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Link,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            text = strings.featureTexts.connectToOpenShared,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
 

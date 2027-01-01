@@ -42,8 +42,10 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryAddCheck
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -327,6 +329,8 @@ private fun featureIcon(key: String): ImageVector = when (key) {
     "playlist_manage" -> Icons.Rounded.SwapVert
     "login" -> Icons.AutoMirrored.Rounded.Login
     "devices" -> Icons.Rounded.Devices
+    "link" -> Icons.Rounded.Link
+    "backup" -> Icons.Rounded.Save
     "repeat" -> Icons.Rounded.Repeat
     "smart_mixes" -> Icons.Rounded.AutoAwesome
     "library_upgrade" -> Icons.Rounded.Folder

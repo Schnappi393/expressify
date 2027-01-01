@@ -20,9 +20,11 @@ import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.model.QueueState
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.PlaylistIndexRepository
 import com.spotify.expressive.ui.components.AddToPlaylistSheet
 import com.spotify.expressive.ui.components.SongCreditsBottomSheet
 import com.spotify.expressive.ui.i18n.currentAppStrings
+import com.spotify.expressive.ui.i18n.featureTexts
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playerTexts
 import com.spotify.expressive.ui.player.ExpressiveEqualizerSheet
@@ -68,6 +70,7 @@ internal fun MainScaffoldOverlays(
     onDismissCredits: () -> Unit,
     updateState: UpdateState,
     updateManager: UpdateManager?,
+    playlistIndexRepository: PlaylistIndexRepository? = null,
 ) {
     AnimatedVisibility(
         visible = isDeskModeActive,
@@ -129,6 +132,12 @@ internal fun MainScaffoldOverlays(
                 }
             },
             onReAuthenticate = onReAuthenticate,
+            playlistIndex = playlistIndexRepository,
+            onNotAddedAgain = { playlistName ->
+                scope.launch {
+                    snackbarHostState.showSnackbar(currentAppStrings.featureTexts.notAddedAgain.fill("playlist" to playlistName))
+                }
+            },
         )
     }
 

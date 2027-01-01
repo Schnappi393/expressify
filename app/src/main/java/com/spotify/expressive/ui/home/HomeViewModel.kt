@@ -10,20 +10,26 @@ import com.spotify.expressive.data.mixes.SmartMixGenerator
 import com.spotify.expressive.data.settings.HomeSectionType
 import com.spotify.expressive.data.settings.LocalPodcastProgress
 import com.spotify.expressive.data.settings.SettingsRepository
+import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastEpisode
 import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.model.UserProfile
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.NewReleasesRepository
 import com.spotify.expressive.ui.i18n.browseTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -54,6 +60,7 @@ data class HomeUiState(
     val smartMixes: List<SmartMix> = emptyList(),
     val isSavingSmartMix: Boolean = false,
     val sectionOrder: List<HomeSectionType> = HomeSectionType.entries,
+    val newReleases: List<Album> = emptyList(),
     val playlistLastPlayedTimestamps: Map<String, Long> = emptyMap(),
     val errorMessage: String? = null,
 )
@@ -61,6 +68,7 @@ data class HomeUiState(
 class HomeViewModel(
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository? = null,
+    private val newReleasesRepository: NewReleasesRepository? = null,
 ) : ViewModel() {
 
     private val curatedFallbackShows = listOf(
@@ -119,6 +127,7 @@ class HomeViewModel(
     private val _uiState = MutableStateFlow(
         HomeUiState(
             sectionOrder = settingsRepository?.homeSectionOrder?.value ?: HomeSectionType.entries,
+            newReleases = newReleasesRepository?.releases?.value.orEmpty(),
             playlistLastPlayedTimestamps = settingsRepository?.playlistLastPlayedTimestamps?.value.orEmpty(),
         ),
     )
@@ -179,6 +188,21 @@ class HomeViewModel(
                 libraryRepository.playlists(limit = 20).onSuccess { page ->
                     _uiState.update { it.copy(playlists = page.items) }
                 }
+            }
+        }
+        newReleasesRepository?.let(::followNewReleases)
+    }
+
+    private fun followNewReleases(repository: NewReleasesRepository) {
+        viewModelScope.launch {
+            repository.releases.collect { releases -> _uiState.update { it.copy(newReleases = releases) } }
+        }
+        // Nur solange die Startseite zu sehen ist, in kleinen Bündeln und erst nach dem Laden der übrigen Bereiche
+        viewModelScope.launch {
+            _uiState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { isVisible ->
+                if (!isVisible) return@collectLatest
+                delay(NEW_RELEASES_DELAY_MS)
+                while (repository.checkNext(NEW_RELEASES_PER_ROUND).getOrDefault(false)) delay(NEW_RELEASES_PAUSE_MS)
             }
         }
     }
@@ -546,11 +570,16 @@ class HomeViewModel(
         fun factory(
             libraryRepository: LibraryRepository,
             settingsRepository: SettingsRepository? = null,
+            newReleasesRepository: NewReleasesRepository? = null,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    HomeViewModel(libraryRepository, settingsRepository) as T
+                    HomeViewModel(libraryRepository, settingsRepository, newReleasesRepository) as T
             }
+
+        private const val NEW_RELEASES_DELAY_MS = 4_000L
+        private const val NEW_RELEASES_PAUSE_MS = 20_000L
+        private const val NEW_RELEASES_PER_ROUND = 4
     }
 }

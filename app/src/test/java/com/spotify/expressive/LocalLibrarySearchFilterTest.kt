@@ -1,6 +1,7 @@
 package com.spotify.expressive
 
 import com.spotify.expressive.data.search.filterLibraryLocally
+import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.FollowedProfile
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastEpisode
@@ -47,5 +48,33 @@ class LocalLibrarySearchFilterTest {
         assertEquals(1, result.artists.size)
         assertEquals(1, result.shows.size)
         assertEquals(1, result.episodes.size)
+    }
+
+    @Test
+    fun savedAlbumsComeFirstAndOnlyOnce() {
+        fun album(id: String, name: String) =
+            Album(id, "spotify:album:$id", name, listOf("Synth Hero"), null, "2024", 10)
+
+        fun liked(albumId: String, albumName: String) = Track(
+            id = "t_$albumId",
+            uri = "spotify:track:t_$albumId",
+            name = "Song",
+            artists = listOf("Synth Hero"),
+            albumName = albumName,
+            albumUri = "spotify:album:$albumId",
+            imageUrl = null,
+            durationMs = 210_000L,
+        )
+
+        val result = filterLibraryLocally(
+            query = "night",
+            likedTracks = listOf(liked("a1", "Night Drive LP"), liked("a4", "Late Night")),
+            playlists = emptyList(),
+            followedProfiles = emptyList(),
+            savedShows = emptyList(),
+            savedEpisodes = emptyList(),
+            savedAlbums = listOf(album("a2", "Nightfall"), album("a1", "Night Drive LP"), album("a3", "Morgenrot")),
+        )
+        assertEquals(listOf("a2", "a1", "a4"), result.albums.map { it.id })
     }
 }

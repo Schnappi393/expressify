@@ -83,6 +83,7 @@ import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.TrackListSkeleton
 import com.spotify.expressive.ui.components.ExpressivePlayShuffleSplitButton
 import com.spotify.expressive.ui.components.ExpressivePullToRefreshBox
+import com.spotify.expressive.ui.components.SongMenuPage
 import com.spotify.expressive.ui.components.TrackRowItem
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.browseTexts
@@ -177,6 +178,13 @@ fun ProfileDetailScreen(
     var showLikedTracksExpanded by rememberSaveable(uiState.profileId) { mutableStateOf(false) }
     var discographyFilter by rememberSaveable(uiState.profileId) { mutableStateOf(DiscographyFilter.ALL) }
 
+    val menuPage = remember(uiState.profileId, uiState.profileType, uiState.name) {
+        if (uiState.profileType == ProfileType.ARTIST) {
+            SongMenuPage(artistId = uiState.profileId, artistName = uiState.name)
+        } else {
+            SongMenuPage()
+        }
+    }
     val latestRelease = remember(uiState.albums) { uiState.albums.firstOrNull() }
     val filteredAlbums = remember(uiState.albums, discographyFilter) {
         when (discographyFilter) {
@@ -303,6 +311,7 @@ fun ProfileDetailScreen(
                         onClick = { onPlayCustomTracks(uiState.likedArtistTracks, index) },
                         onLikeToggle = { onToggleLike(track) },
                         onAddToPlaylist = onAddToPlaylist,
+                        menuPage = menuPage,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
@@ -367,6 +376,7 @@ fun ProfileDetailScreen(
                     onClick = { onPlayTrackAtIndex(track, index) },
                     onLikeToggle = { onToggleLike(track) },
                     onAddToPlaylist = onAddToPlaylist,
+                    menuPage = menuPage,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
@@ -1237,10 +1247,11 @@ private fun ArtistFeaturedPlaylistCard(
 }
 
 @Composable
-private fun ProfileAlbumCard(
+internal fun ProfileAlbumCard(
     album: Album,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
+    subtitle: String? = null,
 ) {
     val texts = LocalAppStrings.current.browseTexts
     val haptics = LocalHapticFeedback.current
@@ -1299,7 +1310,8 @@ private fun ProfileAlbumCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = listOfNotNull(album.releaseYear, typeBadge, texts.songCount(album.totalTracks)).joinToString(" • "),
+                text = subtitle
+                    ?: listOfNotNull(album.releaseYear, typeBadge, texts.songCount(album.totalTracks)).joinToString(" • "),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

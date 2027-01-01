@@ -56,6 +56,22 @@ internal fun TrackDto.toDomain(addedAt: String? = null): Track? {
     )
 }
 
+/**
+ * Ergänzt einen ohne Albumangaben gelieferten Song aus [found]: am liebsten aus dem Song selbst, sonst aus einer
+ * gleichnamigen Fassung. Die steht oft auf einem anderen Album, deshalb kommt [Track.albumUri] nur vom Song selbst.
+ */
+internal fun Track.completedFrom(found: List<Track>): Track {
+    val same = found.firstOrNull { it.id == id }
+    val match = same ?: found.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return this
+    return copy(
+        albumName = match.albumName.ifBlank { albumName },
+        albumUri = same?.albumUri,
+        imageUrl = match.imageUrl ?: imageUrl,
+        durationMs = if (durationMs > 0L) durationMs else match.durationMs,
+        explicit = explicit || match.explicit,
+    )
+}
+
 internal fun ArtistDto.toFollowedProfile(): FollowedProfile? {
     val artistId = id ?: uri?.substringAfterLast(':') ?: return null
     if (name.isBlank()) return null

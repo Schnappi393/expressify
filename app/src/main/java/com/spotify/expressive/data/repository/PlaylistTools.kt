@@ -26,6 +26,13 @@ private fun normalizeDuplicateToken(raw: String): String =
         .replace(DUPLICATE_MULTI_SPACE_REGEX, " ")
         .trim()
 
+/** Titel + Hauptkünstler ohne Satzzeichen: erkennt dieselbe Aufnahme auch auf einem anderen Album. */
+fun Track.recordingKey(): String? {
+    val title = normalizeDuplicateToken(name)
+    val primaryArtist = normalizeDuplicateToken(artists.firstOrNull().orEmpty())
+    return if (title.isNotEmpty() && primaryArtist.isNotEmpty()) "$title||$primaryArtist" else null
+}
+
 /**
  * Findet alle doppelten Einträge in einer Playlist (nach exakter URI oder normalisiertem Titel + Hauptkünstler).
  * Das jeweils erste Vorkommen bleibt immer unberührt; nur spätere Duplikate werden zurückgegeben.
@@ -38,13 +45,7 @@ fun findPlaylistDuplicates(tracks: List<Track>): List<DuplicateTrackOccurrence> 
 
     tracks.forEachIndexed { index, track ->
         val uriKey = track.uri.trim().lowercase(Locale.ROOT)
-        val normTitle = normalizeDuplicateToken(track.name)
-        val normPrimaryArtist = normalizeDuplicateToken(track.artists.firstOrNull().orEmpty())
-        val signatureKey = if (normTitle.isNotEmpty() && normPrimaryArtist.isNotEmpty()) {
-            "$normTitle||$normPrimaryArtist"
-        } else {
-            null
-        }
+        val signatureKey = track.recordingKey()
 
         val existingUriIndex = if (uriKey.isNotEmpty()) firstIndexByUri[uriKey] else null
         val existingSigIndex = if (signatureKey != null) firstIndexBySignature[signatureKey] else null

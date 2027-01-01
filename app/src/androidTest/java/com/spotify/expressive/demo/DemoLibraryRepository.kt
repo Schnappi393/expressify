@@ -23,6 +23,7 @@ import com.spotify.expressive.domain.repository.PlaylistTrackChangeEvent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
 
 /** Bibliothek im Arbeitsspeicher. Mit [offline] schlagen alle Abrufe wie bei fehlendem Netz fehl. */
@@ -39,6 +40,14 @@ class DemoLibraryRepository(
     private val followed = data.artists.take(6).map { it.id }.toMutableSet()
     private val followedShows = data.shows.filter { it.isFollowed }.map { it.id }.toMutableSet()
     private val savedEpisodes = data.episodes.filter { it.isSaved }.map { it.id }.toMutableSet()
+
+    /** Lässt nur das Speichern und Entfernen von Alben scheitern, alles andere geht weiter. */
+    var failsToSaveAlbums = false
+
+    /** Ersetzt den Abgleich der Alben, z. B. durch einen langsamen. */
+    var onRefreshAlbums: suspend () -> Unit = {}
+    override val savedAlbums = MutableStateFlow(data.albums.take(3))
+    override val albumSavedChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
 
     override val playlistMetadataUpdates = MutableSharedFlow<Playlist>(extraBufferCapacity = 8)
     override val playlistChanges = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
@@ -69,6 +78,8 @@ class DemoLibraryRepository(
         val position = playlists.indexOfFirst { it.id == playlistId }
         if (position >= 0) playlists[position] = playlists[position].copy(trackCount = tracks.size)
     }
+
+    private fun snapshotOf(playlistId: String) = playlists.firstOrNull { it.id == playlistId }?.snapshotId
 
     override suspend fun currentUser(): Result<UserProfile> = load { data.user }
     override suspend fun playlists(offset: Int, limit: Int) = load { page(playlists.filter { it.id in savedPlaylists }, offset, limit) }
@@ -149,13 +160,13 @@ class DemoLibraryRepository(
         val added = track ?: data.tracks.first { it.uri == trackUri }
         setContent(playlistId, contents[playlistId].orEmpty() + added)
         playlistChanges.tryEmit(playlistId to trackUri)
-        playlistTrackEvents.tryEmit(PlaylistTrackChangeEvent(playlistId, trackUri, added = true, track = added))
+        playlistTrackEvents.tryEmit(PlaylistTrackChangeEvent(playlistId, trackUri, added = true, track = added, previousSnapshotId = snapshotOf(playlistId)))
         Unit
     }
 
     override suspend fun removeTrackFromPlaylist(playlistId: String, trackUri: String, snapshotId: String?) = load {
         setContent(playlistId, contents[playlistId].orEmpty().filterNot { it.uri == trackUri })
-        playlistTrackEvents.tryEmit(PlaylistTrackChangeEvent(playlistId, trackUri, added = false))
+        playlistTrackEvents.tryEmit(PlaylistTrackChangeEvent(playlistId, trackUri, added = false, previousSnapshotId = snapshotOf(playlistId)))
         Unit
     }
 
@@ -207,10 +218,13 @@ class DemoLibraryRepository(
 
     override suspend fun addTracksToPlaylistBatch(playlistId: String, tracks: List<Track>) = load {
         setContent(playlistId, contents[playlistId].orEmpty() + tracks)
+        playlistChanges.tryEmit(playlistId to "batch_add_${tracks.size}")
+        Unit
     }
 
     override suspend fun removeTracksFromPlaylistBatch(playlistId: String, trackUris: List<String>, snapshotId: String?): Result<String?> = load {
         setContent(playlistId, contents[playlistId].orEmpty().filterNot { it.uri in trackUris })
+        playlistChanges.tryEmit(playlistId to "batch_remove_${trackUris.size}")
         snapshotId
     }
 
@@ -221,6 +235,7 @@ class DemoLibraryRepository(
     ): Result<String?> = load {
         val positions = occurrences.map { it.index }.toSet()
         setContent(playlistId, contents[playlistId].orEmpty().filterIndexed { index, _ -> index !in positions })
+        playlistChanges.tryEmit(playlistId to "dedupe_${occurrences.size}")
         snapshotId
     }
 
@@ -239,6 +254,20 @@ class DemoLibraryRepository(
             null
         } else {
             create(newPlaylistName.orEmpty(), "", merged)
+        }
+    }
+
+    override suspend fun refreshSavedAlbums(force: Boolean) = load { }.onSuccess { onRefreshAlbums() }
+    override suspend fun isAlbumSaved(albumId: String, forceRefresh: Boolean) =
+        load { savedAlbums.value.any { it.id == albumId } }
+
+    override suspend fun setAlbumSaved(album: Album, saved: Boolean): Result<Unit> {
+        val before = savedAlbums.value
+        savedAlbums.value = before.filter { it.id != album.id }.let { if (saved) listOf(album) + it else it }
+        albumSavedChanges.tryEmit(album.id to saved)
+        return load { if (failsToSaveAlbums) throw IOException("Connection reset") }.onFailure {
+            savedAlbums.value = before
+            albumSavedChanges.tryEmit(album.id to before.any { it.id == album.id })
         }
     }
 

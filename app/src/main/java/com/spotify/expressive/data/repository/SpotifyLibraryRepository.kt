@@ -72,7 +72,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.Cache
@@ -129,6 +132,20 @@ class SpotifyLibraryRepository(
     private val _episodeSavedChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 16)
     override val episodeSavedChanges: Flow<Pair<String, Boolean>> = _episodeSavedChanges.asSharedFlow()
 
+    private val _albumSavedChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 16)
+    override val albumSavedChanges: Flow<Pair<String, Boolean>> = _albumSavedChanges.asSharedFlow()
+
+    private val savedAlbumList = SavedAlbums(
+        loadPage = ::savedAlbumsPage,
+        readCache = localCache::loadAlbums,
+        writeCache = localCache::saveAlbums,
+    )
+    override val savedAlbums: StateFlow<List<Album>> = savedAlbumList.albums
+
+    /** Abfragen und Ändern nacheinander: So überholt keine Antwort mit altem Stand eine neuere Änderung. */
+    private val albumSavedState = Mutex()
+    private val sessionAlbumSavedStates = ConcurrentHashMap<String, Boolean>()
+
     private val sessionFollowStates = ConcurrentHashMap<String, Boolean>()
     private val sessionFollowedProfiles = ConcurrentHashMap<String, FollowedProfile>()
     private val sessionShowFollowStates = ConcurrentHashMap<String, Boolean>()
@@ -152,6 +169,13 @@ class SpotifyLibraryRepository(
     private var cachedPlaylists: List<Playlist> = emptyList()
     @Volatile
     private var cachedPlaylistsTime = 0L
+
+    /** Wo die Liste hinter [cachedPlaylists] bei Spotify weitergeht; `null`, wenn sie dort endet. */
+    @Volatile
+    private var cachedPlaylistsNextOffset: Int? = null
+
+    /** Stand jeder Playlist, wie ihn die App zuletzt gesehen hat: in einer Liste, auf ihrer Seite oder nach einer eigenen Änderung. */
+    private val seenSnapshots = ConcurrentHashMap<String, String>()
 
     @Volatile
     private var cachedRecentlyPlayed: List<Track> = emptyList()
@@ -181,6 +205,12 @@ class SpotifyLibraryRepository(
     @Volatile
     private var cachedSavedEpisodesTime = 0L
 
+    /** Künstler und Album eines Songs ändern sich nicht; jeder Song wird daher höchstens einmal abgefragt. */
+    private val trackDetails = object : LinkedHashMap<String, Pair<Track, List<PlayerArtistRef>>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Track, List<PlayerArtistRef>>>): Boolean =
+            size > MAX_TRACK_DETAILS
+    }
+
     @Volatile
     private var cachedLikedTracksPage: Page<Track>? = null
     @Volatile
@@ -199,9 +229,17 @@ class SpotifyLibraryRepository(
         // Der Verlauf wird aus früheren Abfragen aufgefüllt und darf nicht in ein anderes Konto übergehen
         authManager?.let { manager ->
             appScope.launch {
-                manager.authState.collect { if (it == AuthState.LoggedOut) forgetRecentTracks() }
+                manager.authState.collect {
+                    if (it == AuthState.LoggedOut) {
+                        forgetRecentTracks()
+                        savedAlbumList.clear()
+                        // Erst nach einer noch laufenden Änderung, sonst schreibt sie den Stand des alten Kontos zurück
+                        albumSavedState.withLock { sessionAlbumSavedStates.clear() }
+                    }
+                }
             }
         }
+        appScope.launch(Dispatchers.IO) { savedAlbumList.restore() }
     }
 
     private fun forgetRecentTracks() {
@@ -280,16 +318,20 @@ class SpotifyLibraryRepository(
             return@io Page(
                 items = cachedPlaylists,
                 total = cachedPlaylists.size,
-                nextOffset = null,
+                nextOffset = cachedPlaylistsNextOffset,
             )
         }
         val fallback = if (cachedPlaylists.isNotEmpty()) cachedPlaylists else loadPlaylistsFromPrefs()
         val cacheHeader = if (cachedPlaylistsTime == 0L) NO_CACHE_HEADER else null
         try {
-            val page = api.getMyPlaylists(limit = safeLimit, offset = offset, cacheControl = cacheHeader)
+            // Die erste Seite immer ganz: Sie gilt danach eine Weile auch für Bereiche, die mehr brauchen als der erste
+            val pageSize = if (offset == 0) PLAYLIST_PAGE_SIZE else safeLimit
+            val page = api.getMyPlaylists(limit = pageSize, offset = offset, cacheControl = cacheHeader)
+            val nextOffset = page.computeNextOffset(offset)
             val serverFiltered = page.items
                 .filterNotNull()
                 .map { it.toDomain() }
+            serverFiltered.forEach { noteSnapshot(it.id, it.snapshotId) }
             val filtered = if (offset == 0) {
                 mergePendingLibraryPlaylists(serverFiltered)
             } else {
@@ -297,13 +339,14 @@ class SpotifyLibraryRepository(
             }
             if (offset == 0) {
                 cachedPlaylists = filtered
+                cachedPlaylistsNextOffset = nextOffset
                 cachedPlaylistsTime = System.currentTimeMillis()
                 savePlaylistsToPrefs(filtered)
             }
             Page(
                 items = filtered,
                 total = maxOf(page.total, filtered.size),
-                nextOffset = page.computeNextOffset(offset),
+                nextOffset = nextOffset,
                 rawPageSize = page.items.size,
             )
         } catch (e: Exception) {
@@ -313,7 +356,8 @@ class SpotifyLibraryRepository(
                 Page(
                     items = mergedFallback,
                     total = mergedFallback.size,
-                    nextOffset = null,
+                    nextOffset = cachedPlaylistsNextOffset,
+                    fallbackReason = e,
                 )
             } else {
                 throw e
@@ -658,6 +702,10 @@ class SpotifyLibraryRepository(
         }
     }
 
+    private fun noteSnapshot(playlistId: String, snapshotId: String?) {
+        if (!snapshotId.isNullOrBlank()) seenSnapshots[playlistId] = snapshotId
+    }
+
     private fun mergePendingLibraryPlaylists(serverItems: List<Playlist>): List<Playlist> {
         val now = System.currentTimeMillis()
         val serverIds = serverItems.mapTo(HashSet(serverItems.size)) { it.id }
@@ -764,6 +812,7 @@ class SpotifyLibraryRepository(
             try {
                 val dto = api.getPlaylist(id, cacheControl = cacheHeader)
                 recentPlaylistDtos[id] = System.currentTimeMillis() to dto
+                noteSnapshot(id, dto.snapshotId)
                 dto
             } finally {
                 // In-flight Eintrag erst entfernen, nachdem das Ergebnis im recentPlaylistDtos-Cache liegt
@@ -1173,6 +1222,11 @@ class SpotifyLibraryRepository(
         trackIds.map { sessionLikedStates[it] ?: false }
     }
 
+    override suspend fun isLikedOrUnknown(trackId: String): Boolean? {
+        isLiked(listOf(trackId))
+        return sessionLikedStates[trackId]
+    }
+
     override suspend fun setLiked(trackId: String, liked: Boolean): Result<Unit> = io {
         sessionLikedStates[trackId] = liked
         cachedLikedTracksTime = 0L // Cache invalidieren
@@ -1318,7 +1372,7 @@ class SpotifyLibraryRepository(
     ): Result<ProfileDetail> = io {
         if (type == ProfileType.ARTIST) {
             coroutineScope {
-                val artistDeferred = async { runCatching { api.getArtist(profileId) }.getOrNull() }
+                val artistDeferred = async { runCatching { api.getArtist(profileId) } }
                 // WICHTIG: Spotify Feb-2026 API erlaubt bei /artists/{id}/albums maximal limit=10!
                 val mainAlbumsDeferred = async {
                     runCatching {
@@ -1355,12 +1409,14 @@ class SpotifyLibraryRepository(
                     }
                 }
 
-                val artistDto = artistDeferred.await()
+                val artistDto = artistDeferred.await().getOrNull()
                 val mainAlbumDtos = mainAlbumsDeferred.await()
                 val appearsOnAlbumDtos = appearsOnDeferred.await()
                 val embed = embedDeferred.await()
                 val (scrapedListenerCount, scrapedListenerLabel) = listenersDeferred.await()
                 val savedTrackDtos = savedTracksDeferred.await()
+                // Ein geteilter Link kennt keinen Namen: Kommt auch sonst nichts, hilft der Fehler mehr als eine leere Seite
+                if (embed == null && initialName.isBlank()) artistDeferred.await().getOrThrow()
 
                 val artistName = artistDto?.name?.takeIf { it.isNotBlank() }
                     ?: embed?.title
@@ -1389,20 +1445,17 @@ class SpotifyLibraryRepository(
                     val uri = item.uri.takeIf { it.startsWith("spotify:track:") } ?: return@mapNotNull null
                     val trackId = uri.substringAfterLast(':').takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     val cleanArtists = item.subtitle.replace('\u00A0', ' ').trim().ifBlank { artistName }
-                    val matchingSearch = searchTracksByArtist.firstOrNull {
-                        it.id == trackId || it.name.equals(item.title, ignoreCase = true)
-                    }
                     Track(
                         id = trackId,
                         uri = uri,
                         name = item.title,
                         artists = cleanArtists.split(",").map { it.trim() }.filter { it.isNotBlank() },
-                        albumName = matchingSearch?.albumName?.takeIf { it.isNotBlank() } ?: artistName,
-                        albumUri = matchingSearch?.albumUri,
-                        imageUrl = matchingSearch?.imageUrl ?: "spotify:track:$trackId",
-                        durationMs = item.duration.takeIf { it > 0L } ?: (matchingSearch?.durationMs ?: 0L),
-                        explicit = item.isExplicit || (matchingSearch?.explicit == true),
-                    )
+                        albumName = artistName,
+                        albumUri = null,
+                        imageUrl = "spotify:track:$trackId",
+                        durationMs = item.duration.coerceAtLeast(0L),
+                        explicit = item.isExplicit,
+                    ).completedFrom(searchTracksByArtist)
                 }
 
                 val topTracks = (embedTracks + searchTracksByArtist)
@@ -1708,6 +1761,8 @@ class SpotifyLibraryRepository(
     }
 
     override suspend fun trackDetail(trackId: String): Result<Pair<Track, List<PlayerArtistRef>>> = io {
+        synchronized(trackDetails) { trackDetails[trackId] }?.let { return@io it }
+        if (QuotaManager.isQuotaExceeded) throw UserMessageException(currentAppStrings.errRateLimit)
         val dto = api.getTrack(trackId)
         val domain = dto.toDomain() ?: throw UserMessageException("${currentAppStrings.playlistActionTexts.trackNotFound} ($trackId)")
         val refs = dto.artists.mapNotNull { a ->
@@ -1717,7 +1772,7 @@ class SpotifyLibraryRepository(
                 ?: return@mapNotNull null
             PlayerArtistRef(id = aId, name = aName, uri = a.uri ?: "spotify:artist:$aId")
         }.distinctBy { it.id }
-        domain to refs
+        (domain to refs).also { detail -> synchronized(trackDetails) { trackDetails[trackId] = detail } }
     }
 
     private suspend fun executeAddTrackJson(
@@ -1783,6 +1838,7 @@ class SpotifyLibraryRepository(
                     else -> "spotify:track:$trackUri"
                 }
                 DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "Füge Track $safeUri zu Playlist $playlistId hinzu (position=$position)")
+                val seenSnapshot = seenSnapshots[playlistId]
                 val body = AddTracksRequestDto(uris = listOf(safeUri), position = position?.takeIf { it >= 0 })
                 val response = executeAddTrackJson(playlistId = playlistId, body = body, safeUri = safeUri)
 
@@ -1826,12 +1882,21 @@ class SpotifyLibraryRepository(
                         trackUri = safeUri,
                         added = true,
                         track = optimisticTrack,
+                        snapshotId = response.body()?.snapshotId,
+                        previousSnapshotId = seenSnapshot,
                     ),
                 )
+                noteSnapshot(playlistId, response.body()?.snapshotId)
                 DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "Track erfolgreich zu Playlist $playlistId hinzugefügt")
-            }
+            }.onFailure { forgetContentsAfterFailedAdd(playlistId) }
         }
         return deferred.await()
+    }
+
+    /** Die Antwort kann verloren gegangen oder nur ein Teil der Songs angekommen sein: Was über den Inhalt bekannt war, gilt nicht mehr. */
+    private suspend fun forgetContentsAfterFailedAdd(playlistId: String) {
+        invalidatePlaylistCache(playlistId)
+        _playlistChanges.emit(playlistId to "batch_add_failed")
     }
 
     override suspend fun removeTrackFromPlaylist(
@@ -1848,6 +1913,7 @@ class SpotifyLibraryRepository(
                 }
                 val prevSnapshotId = snapshotId?.takeIf { it.isNotBlank() }
                     ?: cachedPlaylists.firstOrNull { it.id == playlistId }?.snapshotId
+                val seenSnapshot = seenSnapshots[playlistId]
                 DiagnosticsLogger.logInfo(
                     LogCategory.PLAYBACK,
                     "Entferne Track $safeUri aus Playlist $playlistId (vorheriger snapshot=$prevSnapshotId)",
@@ -1940,8 +2006,11 @@ class SpotifyLibraryRepository(
                         trackUri = safeUri,
                         added = false,
                         track = null,
+                        snapshotId = newSnapshot,
+                        previousSnapshotId = seenSnapshot,
                     ),
                 )
+                noteSnapshot(playlistId, newSnapshot)
                 DiagnosticsLogger.logInfo(
                     LogCategory.PLAYBACK,
                     "Track erfolgreich aus Playlist entfernt (snapshot: $prevSnapshotId -> $newSnapshot)",
@@ -2163,7 +2232,7 @@ class SpotifyLibraryRepository(
                 }
                 savePlaylistsToPrefs(cachedPlaylists)
                 _playlistChanges.emit(playlistId to "batch_add_${uris.size}")
-            }
+            }.onFailure { forgetContentsAfterFailedAdd(playlistId) }
         }
         return deferred.await()
     }
@@ -2632,6 +2701,74 @@ class SpotifyLibraryRepository(
 
     private fun PagingObject<*>.nextOffset(): Int? = computeNextOffset(offset)
 
+    // ---------------------------------------------------------------- Gespeicherte Alben
+    private suspend fun savedAlbumsPage(offset: Int): Page<Album> {
+        if (QuotaManager.isQuotaExceeded) throw UserMessageException(currentAppStrings.errRateLimit)
+        val page = api.getSavedAlbums(limit = 50, offset = offset)
+        return Page(
+            // Zurückgezogene Alben liefert Spotify ohne Namen
+            items = page.items.mapNotNull { it?.resolved?.toDomain() }.filter { it.id.isNotBlank() && it.name.isNotBlank() },
+            total = page.total,
+            nextOffset = page.nextOffset(),
+            rawPageSize = page.items.size,
+        )
+    }
+
+    override suspend fun refreshSavedAlbums(force: Boolean): Result<Unit> = io {
+        if (savedAlbumList.refresh(force)) {
+            // Anderswo gespeicherte oder entfernte Alben auch dort berichtigen, wo ihr Stand aus dieser Sitzung bekannt war
+            albumSavedState.withLock {
+                savedAlbumList.corrected(sessionAlbumSavedStates).forEach { (albumId, saved) ->
+                    sessionAlbumSavedStates[albumId] = saved
+                    _albumSavedChanges.tryEmit(albumId to saved)
+                }
+            }
+        }
+    }
+
+    override suspend fun isAlbumSaved(albumId: String, forceRefresh: Boolean): Result<Boolean> = io {
+        if (albumId.isBlank()) return@io false
+        albumSavedState.withLock {
+            if (!forceRefresh) sessionAlbumSavedStates[albumId]?.let { return@withLock it }
+            val uri = "spotify:album:$albumId"
+            val confirmed = try {
+                if (QuotaManager.isQuotaExceeded) null else api.checkLibrary(uri).firstOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: playbackController.isUriInLibrary(uri)
+            if (confirmed != null) {
+                sessionAlbumSavedStates[albumId] = confirmed
+                confirmed
+            } else {
+                sessionAlbumSavedStates[albumId] ?: savedAlbumList.albums.value.any { it.id == albumId }
+            }
+        }
+    }
+
+    /** Läuft auch dann zu Ende, wenn die Albumseite gleich nach dem Tippen wieder geschlossen wird. */
+    override suspend fun setAlbumSaved(album: Album, saved: Boolean): Result<Unit> = appScope.async(Dispatchers.IO) {
+        io { albumSavedState.withLock { changeAlbumSaved(album, saved) } }
+    }.await()
+
+    private suspend fun changeAlbumSaved(album: Album, saved: Boolean) {
+        val uri = "spotify:album:${album.id}"
+        val known = sessionAlbumSavedStates.put(album.id, saved)
+        val before = known ?: savedAlbumList.albums.value.any { it.id == album.id }
+        val undo = savedAlbumList.apply(album, saved)
+        _albumSavedChanges.tryEmit(album.id to saved)
+        try {
+            (if (saved) api.saveToLibrary(uri) else api.removeFromLibrary(uri)).requireSuccess()
+        } catch (e: Exception) {
+            if (e !is CancellationException && playbackController.setUriInLibrary(uri, saved)) return
+            if (known != null) sessionAlbumSavedStates[album.id] = known else sessionAlbumSavedStates.remove(album.id)
+            undo()
+            _albumSavedChanges.tryEmit(album.id to before)
+            throw e
+        }
+    }
+
     // ---------------------------------------------------------------- Podcasts (Shows & Episoden)
     override suspend fun savedShows(offset: Int, limit: Int): Result<Page<PodcastShow>> = io {
         val safeLimit = limit.coerceIn(1, 50)
@@ -2882,6 +3019,8 @@ class SpotifyLibraryRepository(
         const val USER_CACHE_TTL_MS = 300_000L // 5 Min für User-Profil
         const val SEARCH_LIMIT = 10
         const val CHECK_CHUNK = 40
+        const val PLAYLIST_PAGE_SIZE = 50
+        const val MAX_TRACK_DETAILS = 300
         val FALLBACK_CODES = setOf(400, 403, 404, 405, 410)
         val NEXT_DATA_REGEX = Regex("""<script id="__NEXT_DATA__" type="application/json">(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
         val MONTHLY_LISTENERS_REGEX = Regex("""([\d.,]+)\s*([KMBkmb]?)\s+monthly\s+listeners""", RegexOption.IGNORE_CASE)

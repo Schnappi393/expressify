@@ -95,8 +95,8 @@ data class SupportStrings(
             crashHint = "You can copy the full report (stack trace + latest API and App Remote logs) and paste it into a chat.",
             lastCrash = "LAST CRASH",
             whatsNewTitle = "New in Expressify v{version}",
-            whatsNewHeadline = "Smoother device switching",
-            whatsNewSummary = "This update makes switching between phone, speakers, PC and TV more reliable.",
+            whatsNewHeadline = "More from your library",
+            whatsNewSummary = "Albums, new releases, Spotify links and a backup: here is everything that's new.",
             whatsNewButton = "Got it",
         )
 
@@ -133,8 +133,8 @@ data class SupportStrings(
             crashHint = "Du kannst den kompletten Bericht (Stacktrace + letzte API- und App-Remote-Protokolle) kopieren und direkt im Chat einfügen.",
             lastCrash = "LETZTER ABSTURZ",
             whatsNewTitle = "Neu in Expressify v{version}",
-            whatsNewHeadline = "Geräte wechseln ohne Haken",
-            whatsNewSummary = "Dieses Update macht den Wechsel zwischen Handy, Lautsprecher, PC und Fernseher zuverlässiger.",
+            whatsNewHeadline = "Mehr aus deiner Bibliothek",
+            whatsNewSummary = "Alben, Neuerscheinungen, Spotify-Links und eine Sicherung: Das ist alles neu.",
             whatsNewButton = "Alles klar",
         )
 
@@ -171,8 +171,8 @@ data class SupportStrings(
             crashHint = "Puedes copiar el informe completo (stack trace y últimos registros de la API y App Remote) y pegarlo en un chat.",
             lastCrash = "ÚLTIMO FALLO",
             whatsNewTitle = "Novedades de Expressify v{version}",
-            whatsNewHeadline = "Cambio de dispositivo más fluido",
-            whatsNewSummary = "Esta actualización hace más fiable el cambio entre móvil, altavoz, PC y tele.",
+            whatsNewHeadline = "Más de tu biblioteca",
+            whatsNewSummary = "Álbumes, novedades, enlaces de Spotify y una copia de seguridad: esto es todo lo nuevo.",
             whatsNewButton = "Entendido",
         )
 
@@ -209,8 +209,8 @@ data class SupportStrings(
             crashHint = "Vous pouvez copier le rapport complet (stack trace et derniers journaux de l'API et d'App Remote) et le coller dans une discussion.",
             lastCrash = "DERNIER PLANTAGE",
             whatsNewTitle = "Nouveautés d'Expressify v{version}",
-            whatsNewHeadline = "Changement d'appareil plus fluide",
-            whatsNewSummary = "Cette mise à jour fiabilise le passage entre téléphone, enceinte, PC et téléviseur.",
+            whatsNewHeadline = "Plus de votre bibliothèque",
+            whatsNewSummary = "Albums, nouveautés, liens Spotify et sauvegarde : voici tout ce qui est nouveau.",
             whatsNewButton = "Compris",
         )
 
@@ -247,8 +247,8 @@ data class SupportStrings(
             crashHint = "Você pode copiar o relatório completo (stack trace e últimos registros da API e do App Remote) e colar em um chat.",
             lastCrash = "ÚLTIMA FALHA",
             whatsNewTitle = "Novidades do Expressify v{version}",
-            whatsNewHeadline = "Troca de dispositivo mais fluida",
-            whatsNewSummary = "Esta atualização torna mais confiável a troca entre celular, caixa de som, PC e TV.",
+            whatsNewHeadline = "Mais da sua biblioteca",
+            whatsNewSummary = "Álbuns, lançamentos, links do Spotify e um backup: veja tudo o que é novo.",
             whatsNewButton = "Entendi",
         )
 
@@ -285,8 +285,8 @@ data class SupportStrings(
             crashHint = "Puoi copiare il rapporto completo (stack trace e ultimi registri di API e App Remote) e incollarlo in una chat.",
             lastCrash = "ULTIMO ARRESTO ANOMALO",
             whatsNewTitle = "Novità di Expressify v{version}",
-            whatsNewHeadline = "Cambio dispositivo più fluido",
-            whatsNewSummary = "Questo aggiornamento rende più affidabile il passaggio tra telefono, altoparlante, PC e TV.",
+            whatsNewHeadline = "Di più dalla tua libreria",
+            whatsNewSummary = "Album, nuove uscite, link di Spotify e un backup: ecco tutte le novità.",
             whatsNewButton = "Ho capito",
         )
 

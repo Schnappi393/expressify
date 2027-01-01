@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.spotify.expressive.SpotifyApplication
 import com.spotify.expressive.data.audio.SleepTimerManager
+import com.spotify.expressive.data.repository.CachedPlaylistIndexRepository
 import com.spotify.expressive.ui.MainScaffold
 import com.spotify.expressive.ui.diagnostics.DiagnosticsSheet
 import com.spotify.expressive.ui.player.PlayerViewModel
@@ -23,6 +24,7 @@ import com.spotify.expressive.ui.theme.ExpressiveDynamicTheme
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -49,6 +51,13 @@ class DemoHostTest {
         val player = DemoPlaybackController(data, container.appScope)
         val library = DemoLibraryRepository(data, player, offline = arguments.getString("demoOffline") == "true")
         val sleepTimer = SleepTimerManager(context, player, container.appScope)
+        val playlistIndex = CachedPlaylistIndexRepository(
+            libraryRepository = library,
+            directory = File(context.cacheDir, "demo_playlist_index").apply { deleteRecursively() },
+            json = container.json,
+            scope = container.appScope,
+        )
+        val newReleases = DemoNewReleasesRepository(data)
         container.listeningHistoryRepository.mergeSpotifyRecentPlays(data.recentPlays)
 
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
@@ -82,8 +91,11 @@ class DemoHostTest {
                             songCreditsRepository = container.songCreditsRepository,
                             lyricsTranslationManager = container.lyricsTranslationManager,
                             listeningHistoryRepository = container.listeningHistoryRepository,
+                            playlistIndexRepository = playlistIndex,
                             musicAlarmManager = container.musicAlarmManager,
                             podcastEpisodeMonitor = container.podcastEpisodeMonitor,
+                            backupRepository = container.backupRepository,
+                            newReleasesRepository = newReleases,
                             onPreviewThemeCover = { previewCover = it },
                         )
                         if (showDiagnostics) DiagnosticsSheet(onDismiss = { showDiagnostics = false })

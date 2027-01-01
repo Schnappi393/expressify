@@ -12,23 +12,36 @@ import com.spotify.expressive.data.auth.TokenManager
 import com.spotify.expressive.data.auth.TokenRefreshAuthenticator
 import com.spotify.expressive.data.audio.EqualizerManager
 import com.spotify.expressive.data.audio.SleepTimerManager
+import com.spotify.expressive.data.backup.AndroidBackupAccess
+import com.spotify.expressive.data.backup.BackupRepository
 import com.spotify.expressive.data.credits.SongCreditsRepository
 import com.spotify.expressive.data.history.ListeningHistoryRepository
+import com.spotify.expressive.data.link.HttpShortLinkResolver
 import com.spotify.expressive.data.lyrics.LyricsTranslationManager
 import com.spotify.expressive.data.remote.SpotifyRemoteManager
+import com.spotify.expressive.data.repository.CachedPlaylistIndexRepository
+import com.spotify.expressive.data.repository.PrefsNewReleasesStore
 import com.spotify.expressive.data.repository.SpotifyLibraryRepository
+import com.spotify.expressive.data.repository.SpotifyNewReleasesRepository
+import com.spotify.expressive.data.repository.SpotifyNewReleasesSource
 import com.spotify.expressive.data.sensor.SensorGestureManager
 import com.spotify.expressive.data.settings.AccentPreset
 import com.spotify.expressive.data.settings.SettingsRepository
 import com.spotify.expressive.data.update.ChangelogManager
+import com.spotify.expressive.diagnostics.DiagnosticsLogger
 import com.spotify.expressive.diagnostics.DiagnosticsNetworkInterceptor
+import com.spotify.expressive.domain.link.ShortLinkResolver
+import com.spotify.expressive.diagnostics.LogCategory
 import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.repository.AuthRepository
 import com.spotify.expressive.domain.repository.AuthState
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.NewReleasesRepository
 import com.spotify.expressive.domain.repository.PlaybackController
 import com.spotify.expressive.system.MusicAlarmManager
+import com.spotify.expressive.system.NewReleaseMonitor
 import com.spotify.expressive.system.PodcastEpisodeMonitor
+import com.spotify.expressive.system.SleepTimerService
 import com.spotify.expressive.system.SpotifyQuickSettingsTileService
 import com.spotify.expressive.ui.theme.AlbumColorsStore
 import com.spotify.expressive.ui.theme.AlbumPaletteExtractor
@@ -36,13 +49,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -64,6 +80,16 @@ sealed interface PendingAppLaunchAction {
         val showId: String,
         val showName: String,
         val episodeUri: String,
+    ) : PendingAppLaunchAction
+
+    /** Geteilter oder markierter Text bzw. ein Spotify-Link aus einer anderen App. */
+    data class OpenSharedText(val text: String) : PendingAppLaunchAction
+
+    data class OpenAlbum(
+        val albumId: String,
+        val name: String,
+        val artist: String,
+        val coverUrl: String?,
     ) : PendingAppLaunchAction
 }
 
@@ -126,6 +152,14 @@ class AppContainer(context: Context) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
+
+    /** Eigener Client ohne Anmeldung: Eine Sperre des Kurzlink-Servers darf nicht als aufgebrauchtes Spotify-Kontingent zählen. */
+    val shortLinkResolver: ShortLinkResolver = HttpShortLinkResolver(
+        OkHttpClient.Builder()
+            .connectionPool(baseOkHttpClient.connectionPool)
+            .callTimeout(10, TimeUnit.SECONDS)
+            .build(),
+    )
 
     private val accountsService: SpotifyAccountsService = Retrofit.Builder()
         .baseUrl(SpotifyConfig.ACCOUNTS_BASE_URL)
@@ -242,6 +276,13 @@ class AppContainer(context: Context) {
         authManager = authManager,
     )
 
+    val playlistIndexRepository = CachedPlaylistIndexRepository(
+        libraryRepository = libraryRepository,
+        directory = File(context.cacheDir, "playlist_index"),
+        json = json,
+        scope = appScope,
+    )
+
     val listeningHistoryRepository = ListeningHistoryRepository(
         context = context,
         json = json,
@@ -254,6 +295,8 @@ class AppContainer(context: Context) {
         libraryRepository = libraryRepository,
         json = json,
         scope = appScope,
+        // Ein noch laufender Sleep-Timer würde den Wecker sonst wieder anhalten
+        onAlarmStart = { sleepTimerManager.cancel(userMessage = null) },
     )
 
     val podcastEpisodeMonitor = PodcastEpisodeMonitor(
@@ -261,6 +304,31 @@ class AppContainer(context: Context) {
         libraryRepository = libraryRepository,
         json = json,
         scope = appScope,
+    )
+
+    val backupRepository = BackupRepository(
+        settingsStore = settingsRepository.backupStore,
+        equalizerStore = equalizerManager.backupStore,
+        app = AndroidBackupAccess(context, settingsRepository, listeningHistoryRepository, musicAlarmManager),
+    )
+
+    /** Erst nach dem Laden der Einstellungen, damit der Standardwert nicht kurz als „ausgeschaltet“ zählt. */
+    private val newReleaseNotificationsEnabled: Flow<Boolean> = flow {
+        awaitStartData()
+        emitAll(settingsRepository.settings.map { it.newReleaseNotificationsEnabled }.distinctUntilChanged())
+    }
+
+    private val newReleaseMonitor = NewReleaseMonitor(context)
+
+    val newReleasesRepository: NewReleasesRepository = SpotifyNewReleasesRepository(
+        source = SpotifyNewReleasesSource(apiService),
+        store = PrefsNewReleasesStore(context),
+        authState = authManager.authState,
+        followChanges = libraryRepository.followChanges,
+        notificationsEnabled = newReleaseNotificationsEnabled,
+        scope = appScope,
+        onNewReleases = newReleaseMonitor::notifyNewReleases,
+        log = { DiagnosticsLogger.logInfo(LogCategory.HTTP, it) },
     )
 
     private val albumColorsStore = AlbumColorsStore(appContext).apply { restore() }
@@ -320,14 +388,24 @@ class AppContainer(context: Context) {
                 }
             }
         }
-        // Quick Settings Tile bei Sleep-Timer-Statuswechseln aktualisieren
+        // Quick Settings Tile bei Sleep-Timer-Statuswechseln und nach dem Verlängern aktualisieren
         appScope.launch {
             sleepTimerManager.state
-                .map { it.isActive }
+                .map { it.isActive to it.endRealtimeMs }
                 .distinctUntilChanged()
                 .collect {
                     SpotifyQuickSettingsTileService.requestTileUpdate(appContext)
                 }
+        }
+        appScope.launch {
+            authManager.authState.collect { if (it == AuthState.LoggedOut) playlistIndexRepository.clear() }
+        }
+        // Für jeden neu gestellten Sleep-Timer die Live-Anzeige starten; sie endet von selbst mit ihm
+        appScope.launch {
+            sleepTimerManager.state
+                .map { timer -> timer.startRealtimeMs.takeIf { timer.isActive } }
+                .distinctUntilChanged()
+                .collect { if (it != null) SleepTimerService.start(appContext) }
         }
         // Hintergrund-Job für Podcast-Benachrichtigungen über App-Neustarts hinweg synchron halten
         appScope.launch {
@@ -337,6 +415,17 @@ class AppContainer(context: Context) {
                 .collect { enabled ->
                     podcastEpisodeMonitor.syncBackgroundSchedule(enabled)
                 }
+        }
+        // Neuerscheinungen nur prüfen, solange der Schalter an und jemand angemeldet ist
+        appScope.launch {
+            combine(newReleaseNotificationsEnabled, authManager.authState) { enabled, auth ->
+                enabled && auth == AuthState.LoggedIn
+            }
+                .distinctUntilChanged()
+                .collect(newReleaseMonitor::syncBackgroundSchedule)
+        }
+        appScope.launch {
+            authManager.authState.collect { if (it == AuthState.LoggedOut) newReleaseMonitor.cancelNotifications() }
         }
     }
 

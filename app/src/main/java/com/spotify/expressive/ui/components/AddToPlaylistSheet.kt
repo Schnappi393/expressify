@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,8 +72,10 @@ import com.spotify.expressive.data.settings.LocalAppSettings
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.PlaylistIndexRepository
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
 import com.spotify.expressive.ui.i18n.LocalAppStrings
+import com.spotify.expressive.ui.i18n.featureTexts
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playlistActionTexts
 import com.spotify.expressive.ui.i18n.playlistTexts
@@ -94,6 +97,8 @@ fun AddToPlaylistSheet(
     onTrackAdded: (playlistName: String) -> Unit,
     modifier: Modifier = Modifier,
     onReAuthenticate: (() -> Unit)? = null,
+    playlistIndex: PlaylistIndexRepository? = null,
+    onNotAddedAgain: (playlistName: String) -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val actionTexts = strings.playlistActionTexts
@@ -119,6 +124,12 @@ fun AddToPlaylistSheet(
     var readOnlyPlaylistToCopy by remember { mutableStateOf<Playlist?>(null) }
     var isCopyingReadOnlyPlaylist by remember { mutableStateOf(false) }
 
+    // Playlists, in denen der Song nach bereits bekanntem Stand schon ist
+    var playlistIdsWithTrack by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var alreadyIn by remember { mutableStateOf<AlreadyInPlaylist?>(null) }
+    var isSheetOpen by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { isSheetOpen = false } }
+
     // Playlists & Nutzerprofil parallel laden
     LaunchedEffect(Unit) {
         isLoadingPlaylists = true
@@ -138,6 +149,35 @@ fun AddToPlaylistSheet(
                 isLoadingPlaylists = false
                 errorMessage = actionTexts.playlistsLoadFailed.fill("error" to currentAppStrings.errorReason(error))
             }
+    }
+
+    LaunchedEffect(allPlaylists, playlistIndex) {
+        playlistIdsWithTrack = playlistIndex?.knownPlaylistsWith(track, allPlaylists).orEmpty()
+    }
+
+    suspend fun addTo(playlist: Playlist) {
+        libraryRepository.addTrackToPlaylist(
+            playlistId = playlist.id,
+            trackUri = track.uri,
+            track = track,
+        ).onSuccess {
+            if (settings.hapticFeedbackEnabled) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            }
+            onTrackAdded(playlist.name)
+            sheetUiScope.launch {
+                runCatching { sheetState.hide() }
+                onDismiss()
+            }
+        }.onFailure { err ->
+            addingToPlaylistId = null
+            if (err is HttpException && (err.code() == 403 || err.code() == 401)) {
+                isPermissionError = true
+                errorMessage = actionTexts.addDenied.fill("code" to err.code())
+            } else {
+                errorMessage = actionTexts.addFailed.fill("error" to currentAppStrings.errorReason(err))
+            }
+        }
     }
 
     val writablePlaylists = remember(allPlaylists, currentUserId, currentUserName) {
@@ -403,6 +443,7 @@ fun AddToPlaylistSheet(
                     items(displayedPlaylists, key = { it.id }) { playlist ->
                         val isAdding = addingToPlaylistId == playlist.id
                         val isWritable = playlist.isEditableBy(currentUserId, currentUserName)
+                        val isAlreadyInside = isWritable && playlist.id in playlistIdsWithTrack
                         Surface(
                             onClick = {
                                 if (addingToPlaylistId != null || isCopyingReadOnlyPlaylist) return@Surface
@@ -418,27 +459,16 @@ fun AddToPlaylistSheet(
                                 isPermissionError = false
                                 // Ausführung strikt im langlebigen actionScope (nie im schließenden Sheet-Scope)
                                 actionScope.launch {
-                                    libraryRepository.addTrackToPlaylist(
-                                        playlistId = playlist.id,
-                                        trackUri = track.uri,
-                                        track = track,
-                                    ).onSuccess {
-                                        if (settings.hapticFeedbackEnabled) {
-                                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    // Lässt sich der Inhalt nicht prüfen, wird ohne Rückfrage hinzugefügt
+                                    val existing = playlistIndex?.findExisting(playlist, listOf(track))?.getOrNull().orEmpty()
+                                    when {
+                                        existing.isEmpty() -> addTo(playlist)
+                                        isSheetOpen -> {
+                                            addingToPlaylistId = null
+                                            playlistIdsWithTrack = playlistIdsWithTrack + playlist.id
+                                            alreadyIn = AlreadyInPlaylist(playlist, listOf(track), existing)
                                         }
-                                        onTrackAdded(playlist.name)
-                                        sheetUiScope.launch {
-                                            runCatching { sheetState.hide() }
-                                            onDismiss()
-                                        }
-                                    }.onFailure { err ->
-                                        addingToPlaylistId = null
-                                        if (err is HttpException && (err.code() == 403 || err.code() == 401)) {
-                                            isPermissionError = true
-                                            errorMessage = actionTexts.addDenied.fill("code" to err.code())
-                                        } else {
-                                            errorMessage = actionTexts.addFailed.fill("error" to currentAppStrings.errorReason(err))
-                                        }
+                                        else -> onNotAddedAgain(playlist.name)
                                     }
                                 }
                             },
@@ -476,6 +506,7 @@ fun AddToPlaylistSheet(
                                     Text(
                                         text = buildString {
                                             append(strings.playlistTexts.songCount(playlist.trackCount))
+                                            if (isAlreadyInside) append(" • ${strings.featureTexts.alreadyInside}")
                                             if (playlist.collaborative) {
                                                 append(" • ${actionTexts.collaborative}")
                                             } else if (!isWritable) {
@@ -512,8 +543,8 @@ fun AddToPlaylistSheet(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Filled.Add,
-                                        contentDescription = actionTexts.add,
+                                        imageVector = if (isAlreadyInside) Icons.Filled.Check else Icons.Filled.Add,
+                                        contentDescription = if (isAlreadyInside) null else actionTexts.add,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(22.dp),
                                     )
@@ -524,6 +555,22 @@ fun AddToPlaylistSheet(
                 }
             }
         }
+    }
+
+    alreadyIn?.let { (playlist, checkedTracks, existing) ->
+        AlreadyInPlaylistDialog(
+            playlistName = playlist.name,
+            tracks = checkedTracks,
+            existing = existing,
+            onAdd = {
+                alreadyIn = null
+                if (addingToPlaylistId == null) {
+                    addingToPlaylistId = playlist.id
+                    actionScope.launch { addTo(playlist) }
+                }
+            },
+            onDismiss = { alreadyIn = null },
+        )
     }
 
     // Dialog: Schreibgeschützte Fremd-Playlist als eigene Playlist kopieren & Song hinzufügen

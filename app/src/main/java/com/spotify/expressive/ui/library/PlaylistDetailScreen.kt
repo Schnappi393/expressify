@@ -8,14 +8,12 @@ package com.spotify.expressive.ui.library
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -39,8 +37,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MergeType
@@ -48,7 +48,6 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -136,12 +135,14 @@ import com.spotify.expressive.data.settings.ThemeMode
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.PlaylistIndexRepository
 import com.spotify.expressive.ui.components.AlphabetFastScroller
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.ExpressiveDropdownMenu
 import com.spotify.expressive.ui.components.ExpressiveMenuItem
 import com.spotify.expressive.ui.components.ExpressivePlayShuffleSplitButton
 import com.spotify.expressive.ui.components.ExpressivePullToRefreshBox
+import com.spotify.expressive.ui.components.LibraryToggleButton
 import com.spotify.expressive.ui.components.LikedSongsCoverArtwork
 import com.spotify.expressive.ui.components.LocalSongCreditsHandler
 import com.spotify.expressive.ui.components.TrackListSkeleton
@@ -149,6 +150,7 @@ import com.spotify.expressive.ui.components.TrackRowItem
 import com.spotify.expressive.ui.components.formatTotalDurationGerman
 import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
+import com.spotify.expressive.ui.components.songMenuEntries
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playlistTexts
@@ -190,6 +192,7 @@ fun PlaylistDetailScreen(
     onSharePlaylistCard: (() -> Unit)? = null,
     onShowMessage: ((String) -> Unit)? = null,
     showBackButton: Boolean = true,
+    playlistIndex: PlaylistIndexRepository? = null,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -1026,6 +1029,7 @@ fun PlaylistDetailScreen(
             },
             onError = { msg -> onShowMessage?.invoke(msg) },
             onDismiss = { showBatchAddSheet = false },
+            playlistIndex = playlistIndex,
         )
     }
 
@@ -1118,6 +1122,7 @@ fun PlaylistDetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1217,6 +1222,20 @@ fun PlaylistDetailScreen(
                     )
                 }
 
+                // Gemeinsame Song-Aktionen: Künstler, Album, Playlists mit diesem Song
+                songMenuEntries(track).forEach { entry ->
+                    PlaylistTrackOptionRow(
+                        icon = entry.icon,
+                        title = entry.text,
+                        subtitle = entry.hint,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            selectedTrackForOptions = null
+                            entry.onClick()
+                        },
+                    )
+                }
+
                 // Option 4b: Song-Credits & Hintergrund-Infos
                 val songCreditsHandler = LocalSongCreditsHandler.current
                 if (songCreditsHandler != null) {
@@ -1259,7 +1278,7 @@ fun PlaylistDetailScreen(
 }
 
 @Composable
-private fun PlaylistTrackOptionRow(
+internal fun PlaylistTrackOptionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -1951,62 +1970,14 @@ private fun PlaylistHeaderSection(
                 )
 
                 if (onLibraryToggleClick != null) {
-                    val motion = MaterialTheme.motionScheme
-                    val inLibrary = uiState.isInLibrary
-                    val containerColor by animateColorAsState(
-                        targetValue = if (inLibrary) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        animationSpec = motion.fastEffectsSpec(),
-                        label = "playlistLibraryBtnContainer",
-                    )
-                    val contentColor by animateColorAsState(
-                        targetValue = if (inLibrary) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        animationSpec = motion.fastEffectsSpec(),
-                        label = "playlistLibraryBtnContent",
-                    )
-                    FilledTonalButton(
+                    LibraryToggleButton(
+                        isSaved = uiState.isInLibrary,
+                        label = if (uiState.isInLibrary) texts.inLibrary else texts.addToLibrary,
+                        addDescription = texts.addToLibrary,
+                        removeDescription = texts.removeFromLibraryMenu,
                         onClick = onLibraryToggleClick,
                         enabled = !uiState.isLibraryToggleBusy,
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = containerColor,
-                            contentColor = contentColor,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        AnimatedContent(
-                            targetState = inLibrary,
-                            transitionSpec = {
-                                (scaleIn(initialScale = 0.65f, animationSpec = motion.fastSpatialSpec()) +
-                                    fadeIn(animationSpec = motion.fastEffectsSpec())) togetherWith
-                                    (scaleOut(targetScale = 0.65f, animationSpec = motion.fastSpatialSpec()) +
-                                        fadeOut(animationSpec = motion.fastEffectsSpec()))
-                            },
-                            label = "playlistLibraryIconToggle",
-                        ) { saved ->
-                            Icon(
-                                imageVector = if (saved) Icons.Filled.CheckCircle else Icons.Rounded.AddCircleOutline,
-                                contentDescription = if (saved) texts.removeFromLibraryMenu else texts.addToLibrary,
-                                tint = contentColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (inLibrary) texts.inLibrary else texts.addToLibrary,
-                            style = MaterialTheme.typography.labelLargeEmphasized,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    )
                 }
             }
 

@@ -20,7 +20,7 @@ enum class SearchFilterCategory {
 }
 
 /**
- * Durchsucht die geladene persönliche Bibliothek (Lieblingssongs, Playlists, Künstler, Shows & Folgen)
+ * Durchsucht die geladene persönliche Bibliothek (Lieblingssongs, Playlists, Alben, Künstler, Shows & Folgen)
  * vollständig lokal ohne globalen Spotify-Katalog-Aufruf.
  */
 fun filterLibraryLocally(
@@ -30,6 +30,7 @@ fun filterLibraryLocally(
     followedProfiles: List<FollowedProfile>,
     savedShows: List<PodcastShow>,
     savedEpisodes: List<PodcastEpisode>,
+    savedAlbums: List<Album> = emptyList(),
 ): SearchResults {
     val tokens = query
         .trim()
@@ -64,8 +65,12 @@ fun filterLibraryLocally(
         matches(ep.name, ep.showName, ep.description)
     }
 
-    // Alben aus passenden Lieblingssongs ableiten (nur gültige Album-URIs)
-    val matchedAlbums = likedTracks
+    val matchedSavedAlbums = savedAlbums.filter { album ->
+        matches(album.name, album.artistLine)
+    }
+
+    // Weitere Alben aus passenden Lieblingssongs ableiten (nur gültige Album-URIs)
+    val matchedAlbums = matchedSavedAlbums + likedTracks
         .filter { track ->
             !track.albumUri.isNullOrBlank() &&
                 track.albumName.isNotBlank() &&
@@ -88,7 +93,7 @@ fun filterLibraryLocally(
     return SearchResults(
         tracks = matchedTracks,
         artists = matchedArtists,
-        albums = matchedAlbums,
+        albums = matchedAlbums.distinctBy { it.id },
         playlists = matchedPlaylists,
         shows = matchedShows,
         episodes = matchedEpisodes,

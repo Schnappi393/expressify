@@ -22,6 +22,7 @@ import com.spotify.expressive.ui.i18n.browseTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -113,6 +115,7 @@ class SearchViewModel(
     )
 
     private var cachedLibrary = CachedLibrarySnapshot()
+    private var albumRefresh: Job? = null
 
     init {
         // Live-Debounce-Suche mit 300ms Verzögerung (reagiert sofort auf Wechsel in "Nur Bibliothek")
@@ -141,6 +144,17 @@ class SearchViewModel(
         }
 
         viewModelScope.launch {
+            // Später eintreffende Alben noch in die angezeigten Treffer aufnehmen
+            libraryRepository.savedAlbums.drop(1).collect {
+                val state = _uiState.value
+                val query = state.query.trim()
+                if (state.libraryOnlyMode && cachedLibrary.loaded && query.isNotEmpty() && !state.isLoading) {
+                    showLibraryResults(query, cachedLibrary)
+                }
+            }
+        }
+
+        viewModelScope.launch {
             libraryRepository.likedChanges.collect { (trackId, liked) ->
                 _uiState.update { current ->
                     val updated = if (liked) current.likedTrackIds + trackId else current.likedTrackIds - trackId
@@ -148,6 +162,12 @@ class SearchViewModel(
                 }
             }
         }
+    }
+
+    /** Läuft neben der Suche her: Sie wartet nicht darauf, und weiteres Tippen bricht den Abgleich nicht ab. */
+    private fun refreshAlbums(force: Boolean) {
+        if (!force && albumRefresh?.isActive == true) return
+        albumRefresh = viewModelScope.launch { libraryRepository.refreshSavedAlbums(force = force) }
     }
 
     fun onQueryChange(newQuery: String) {
@@ -204,6 +224,7 @@ class SearchViewModel(
 
     private suspend fun ensureLibraryLoaded(force: Boolean = false): CachedLibrarySnapshot {
         if (cachedLibrary.loaded && !force) return cachedLibrary
+        refreshAlbums(force)
         return coroutineScope {
             val liked1Def = async { libraryRepository.likedTracks(offset = 0, limit = 50).getOrNull()?.items.orEmpty() }
             val liked2Def = async { libraryRepository.likedTracks(offset = 50, limit = 50).getOrNull()?.items.orEmpty() }
@@ -239,28 +260,7 @@ class SearchViewModel(
         }
 
         if (libraryOnly) {
-            val snap = ensureLibraryLoaded(force = isUserRefresh)
-            val localResults = filterLibraryLocally(
-                query = query,
-                likedTracks = snap.likedTracks,
-                playlists = snap.playlists,
-                followedProfiles = snap.followedProfiles,
-                savedShows = snap.savedShows,
-                savedEpisodes = snap.savedEpisodes,
-            )
-            val (topResult, orderedCategories) = rankSearchResults(query, localResults)
-            val likedSet = snap.likedTracks.map { it.id }.toSet()
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    isRefreshing = false,
-                    results = localResults,
-                    topResult = topResult,
-                    orderedCategories = orderedCategories,
-                    likedTrackIds = likedSet,
-                    errorMessage = null,
-                )
-            }
+            showLibraryResults(query, ensureLibraryLoaded(force = isUserRefresh))
             return
         }
 
@@ -303,6 +303,31 @@ class SearchViewModel(
                     )
                 }
             }
+    }
+
+    private fun showLibraryResults(query: String, snap: CachedLibrarySnapshot) {
+        val localResults = filterLibraryLocally(
+            query = query,
+            likedTracks = snap.likedTracks,
+            playlists = snap.playlists,
+            followedProfiles = snap.followedProfiles,
+            savedShows = snap.savedShows,
+            savedEpisodes = snap.savedEpisodes,
+            savedAlbums = libraryRepository.savedAlbums.value,
+        )
+        val (topResult, orderedCategories) = rankSearchResults(query, localResults)
+        val likedSet = snap.likedTracks.map { it.id }.toSet()
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                isRefreshing = false,
+                results = localResults,
+                topResult = topResult,
+                orderedCategories = orderedCategories,
+                likedTrackIds = likedSet,
+                errorMessage = null,
+            )
+        }
     }
 
     /**

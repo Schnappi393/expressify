@@ -35,7 +35,11 @@ import com.spotify.expressive.di.PendingAppLaunchAction
 import com.spotify.expressive.diagnostics.DiagnosticsLogger
 import com.spotify.expressive.diagnostics.LogCategory
 import com.spotify.expressive.domain.repository.AuthState
+import com.spotify.expressive.system.NewReleaseMonitor
 import com.spotify.expressive.system.PodcastEpisodeMonitor
+import com.spotify.expressive.system.forwardedSharedTextIntent
+import com.spotify.expressive.system.isForwardedSharedText
+import com.spotify.expressive.system.sharedText
 import com.spotify.expressive.ui.MainScaffold
 import com.spotify.expressive.ui.diagnostics.CrashReportDialog
 import com.spotify.expressive.ui.diagnostics.DiagnosticsSheet
@@ -67,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (continuesInOwnTask()) return
         // Auf Foldables & Tablets (>= 600dp) freie Drehung erlauben; Smartphones bleiben im Hochformat
         if (resources.configuration.smallestScreenWidthDp >= 600) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -77,7 +82,14 @@ class MainActivity : ComponentActivity() {
         )
         window.isNavigationBarContrastEnforced = false
         handleAuthRedirectIntent(intent)
-        handleAppShortcutOrDeepLinkIntent(intent)
+        // Nach einem Prozess-Neustart bringt Android den Intent vom ersten Start erneut mit, erledigt ist er aber längst
+        if (savedInstanceState == null) handleAppShortcutOrDeepLinkIntent(intent)
+        when {
+            // Drehen oder Prozess-Neustart: Android liefert den alten Intent erneut, offen ist nur der gesicherte Rest
+            savedInstanceState != null -> openSharedText(savedInstanceState.getString(STATE_SHARED_TEXT))
+            // Auch der Start aus „Zuletzt verwendet“ bringt den alten Intent wieder mit
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 -> openSharedText(intent.sharedText())
+        }
 
         lifecycleScope.launch(Dispatchers.Main.immediate) {
             withTimeoutOrNull(START_HOLD_MAX_MS) { appContainer.awaitStartData() }
@@ -162,11 +174,13 @@ class MainActivity : ComponentActivity() {
                         }
 
                         AuthState.LoggedOut -> {
+                            val pendingAction by appContainer.pendingLaunchAction.collectAsStateWithLifecycle()
                             LoginScreen(
                                 savedClientId = savedClientId,
                                 selectedLanguage = settings.appLanguage,
                                 onSelectLanguage = appContainer.settingsRepository::setAppLanguage,
                                 error = authError,
+                                hasSharedContent = pendingAction is PendingAppLaunchAction.OpenSharedText,
                                 onClientIdEdited = appContainer.authRepository::clearAuthError,
                                 onOpenDiagnostics = { showDiagnosticsSheet = true },
                                 onLoginClick = { clientId ->
@@ -192,10 +206,14 @@ class MainActivity : ComponentActivity() {
                                 songCreditsRepository = appContainer.songCreditsRepository,
                                 lyricsTranslationManager = appContainer.lyricsTranslationManager,
                                 listeningHistoryRepository = appContainer.listeningHistoryRepository,
+                                playlistIndexRepository = appContainer.playlistIndexRepository,
                                 musicAlarmManager = appContainer.musicAlarmManager,
                                 podcastEpisodeMonitor = appContainer.podcastEpisodeMonitor,
+                                backupRepository = appContainer.backupRepository,
+                                newReleasesRepository = appContainer.newReleasesRepository,
                                 pendingLaunchActionFlow = appContainer.pendingLaunchAction,
                                 onConsumeLaunchAction = appContainer::consumeLaunchAction,
+                                shortLinkResolver = appContainer.shortLinkResolver,
                                 onPreviewThemeCover = { previewThemeCoverUrl = it },
                                 onOpenDiagnostics = { showDiagnosticsSheet = true },
                                 onReAuthenticate = {
@@ -309,6 +327,31 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleAuthRedirectIntent(intent)
         handleAppShortcutOrDeepLinkIntent(intent)
+        openSharedText(intent.sharedText())
+    }
+
+    /** Ein noch nicht geöffneter Link übersteht so auch ein Beenden der App, während die Anmeldung im Browser läuft. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val pending = appContainer.pendingLaunchAction.value as? PendingAppLaunchAction.OpenSharedText
+        if (pending != null) outState.putString(STATE_SHARED_TEXT, pending.text)
+    }
+
+    /** Öffnet sich, sobald die Hauptansicht da ist – ohne Anmeldung also erst danach. */
+    private fun openSharedText(text: String?) {
+        if (text != null) appContainer.enqueueLaunchAction(PendingAppLaunchAction.OpenSharedText(text))
+    }
+
+    /**
+     * Erwartet die andere App ein Ergebnis (bei markiertem Text immer), legt Android trotz `singleTask` eine zweite
+     * MainActivity in deren Aufgabe an. Sie reicht den Text nur an die eigene Aufgabe weiter und schließt sich.
+     */
+    private fun continuesInOwnTask(): Boolean {
+        if (isTaskRoot || intent.isForwardedSharedText) return false
+        val text = intent.sharedText() ?: return false
+        startActivity(forwardedSharedTextIntent(this, text))
+        finish()
+        return true
     }
 
     private fun handleAppShortcutOrDeepLinkIntent(intent: Intent?) {
@@ -334,6 +377,22 @@ class MainActivity : ComponentActivity() {
                 )
                 intent.action = null
             }
+            NewReleaseMonitor.ACTION_OPEN_ALBUM -> {
+                val albumId = intent.getStringExtra(NewReleaseMonitor.EXTRA_ALBUM_ID).orEmpty()
+                // Aus der Liste der letzten Apps kommt derselbe Intent noch einmal, dann zählt der zuletzt offene Stand
+                val isRelaunch = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+                if (albumId.isNotBlank() && !isRelaunch) {
+                    appContainer.enqueueLaunchAction(
+                        PendingAppLaunchAction.OpenAlbum(
+                            albumId = albumId,
+                            name = intent.getStringExtra(NewReleaseMonitor.EXTRA_ALBUM_NAME).orEmpty(),
+                            artist = intent.getStringExtra(NewReleaseMonitor.EXTRA_ALBUM_ARTIST).orEmpty(),
+                            coverUrl = intent.getStringExtra(NewReleaseMonitor.EXTRA_ALBUM_COVER),
+                        ),
+                    )
+                }
+                intent.action = null
+            }
         }
     }
 
@@ -341,6 +400,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_SHUFFLE_LIKED = "com.spotify.expressive.ACTION_SHUFFLE_LIKED"
         const val ACTION_PLAY_LAST_PLAYLIST = "com.spotify.expressive.ACTION_PLAY_LAST_PLAYLIST"
         private const val START_HOLD_MAX_MS = 1_500L
+        private const val STATE_SHARED_TEXT = "shared_text"
     }
 
     private fun handleAuthRedirectIntent(intent: Intent?) {

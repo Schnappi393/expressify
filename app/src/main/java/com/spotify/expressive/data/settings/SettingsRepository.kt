@@ -6,6 +6,8 @@ import com.spotify.expressive.ui.i18n.currentAppStrings
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -115,6 +117,7 @@ enum class VisualizerColorMode {
 enum class LibrarySectionType {
     LIKED_AND_EPISODES,
     PLAYLISTS,
+    ALBUMS,
     FOLLOWS,
     PODCASTS;
 
@@ -138,6 +141,7 @@ data class LibraryFolder(
 enum class HomeSectionType {
     CONTINUE_LISTENING,
     RECENTLY_PLAYED,
+    NEW_RELEASES,
     TOP_TRACKS,
     PODCASTS,
     SMART_MIXES,
@@ -206,6 +210,8 @@ data class AppSettings(
     val lyricsDepthBlurDp: Int = 3,
     // Podcast-Benachrichtigungen für neue Folgen
     val podcastNotificationsEnabled: Boolean = false,
+    // Benachrichtigungen für Neuerscheinungen gefolgter Künstler
+    val newReleaseNotificationsEnabled: Boolean = false,
 )
 
 val LocalAppSettings = staticCompositionLocalOf { AppSettings() }
@@ -215,6 +221,9 @@ class SettingsRepository(
     private val scope: CoroutineScope,
 ) {
     private val dataStore = context.applicationContext.settingsDataStore
+
+    /** Nur für `data/backup`. Jeder Schlüssel unten im `companion object` steht auch in `BackupCatalog.settings`. */
+    internal val backupStore: DataStore<Preferences> get() = dataStore
 
     private val storedSettings: Flow<AppSettings> = dataStore.data
         .map { prefs ->
@@ -271,6 +280,7 @@ class SettingsRepository(
                 bottomBarGlassBlurDp = (prefs[KEY_BOTTOM_BAR_BLUR_DP] ?: 22).coerceIn(0, 40),
                 lyricsDepthBlurDp = (prefs[KEY_LYRICS_DEPTH_BLUR_DP] ?: 3).coerceIn(0, 10),
                 podcastNotificationsEnabled = prefs[KEY_PODCAST_NOTIFICATIONS_ENABLED] ?: false,
+                newReleaseNotificationsEnabled = prefs[KEY_NEW_RELEASE_NOTIFICATIONS_ENABLED] ?: false,
             )
         }
 
@@ -473,6 +483,10 @@ class SettingsRepository(
         scope.launch { dataStore.edit { it[KEY_PODCAST_NOTIFICATIONS_ENABLED] = enabled } }
     }
 
+    fun setNewReleaseNotificationsEnabled(enabled: Boolean) {
+        scope.launch { dataStore.edit { it[KEY_NEW_RELEASE_NOTIFICATIONS_ENABLED] = enabled } }
+    }
+
     fun removePodcastProgress(uriOrId: String) {
         val target = uriOrId.trim()
         if (target.isEmpty()) return
@@ -665,20 +679,12 @@ class SettingsRepository(
         .stateIn(scope, SharingStarted.Eagerly, HomeSectionType.entries)
 
     fun setHomeSectionOrder(order: List<HomeSectionType>) {
-        val normalized = (order + HomeSectionType.entries).distinct()
+        val normalized = completeHomeSectionOrder(order)
         scope.launch {
             dataStore.edit { prefs ->
                 prefs[KEY_HOME_SECTION_ORDER] = normalized.joinToString(",") { it.name }
             }
         }
-    }
-
-    private fun decodeHomeSectionOrder(raw: String?): List<HomeSectionType> {
-        if (raw.isNullOrBlank()) return HomeSectionType.entries
-        val parsed = raw.split(',').mapNotNull { token ->
-            runCatching { HomeSectionType.valueOf(token.trim()) }.getOrNull()
-        }
-        return (parsed + HomeSectionType.entries).distinct()
     }
 
     private fun decodeIdList(raw: String?): List<String> {
@@ -702,14 +708,6 @@ class SettingsRepository(
                 prefs[KEY_LIBRARY_SECTION_ORDER] = normalized.joinToString(",") { it.name }
             }
         }
-    }
-
-    private fun decodeLibrarySectionOrder(raw: String?): List<LibrarySectionType> {
-        if (raw.isNullOrBlank()) return LibrarySectionType.entries
-        val parsed = raw.split(',').mapNotNull { token ->
-            runCatching { LibrarySectionType.valueOf(token.trim()) }.getOrNull()
-        }
-        return (parsed + LibrarySectionType.entries).distinct()
     }
 
     /** Gespeicherte Sortieroption der Playlisten in der Bibliothek. */
@@ -984,6 +982,7 @@ class SettingsRepository(
         val KEY_LOCAL_PODCAST_PROGRESS = stringPreferencesKey("local_podcast_progress")
         val KEY_DISMISSED_EPISODES = stringPreferencesKey("dismissed_podcast_episodes")
         val KEY_PODCAST_NOTIFICATIONS_ENABLED = booleanPreferencesKey("podcast_notifications_enabled")
+        val KEY_NEW_RELEASE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("new_release_notifications_enabled")
         val foldersJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }

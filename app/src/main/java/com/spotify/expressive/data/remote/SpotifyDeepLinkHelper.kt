@@ -10,6 +10,7 @@ import com.spotify.expressive.ui.i18n.currentAppStrings
 import com.spotify.expressive.ui.i18n.playerTexts
 
 private const val SPOTIFY_PACKAGE_NAME = "com.spotify.music"
+private const val SPOTIFY_WEB_ADDRESS = "https://open.spotify.com/"
 
 /**
  * Extrahiert die Spotify-Episoden-ID sauber aus einer URI (`spotify:episode:{id}`),
@@ -86,17 +87,31 @@ fun openEpisodeVideoInSpotify(
             category = LogCategory.PLAYBACK,
             message = "Offizielle Spotify-App ($SPOTIFY_PACKAGE_NAME) nicht installiert – öffne Browser-Fallback für $url",
         )
-        val browserIntent = Intent(Intent.ACTION_VIEW, targetUri).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
         try {
-            context.startActivity(browserIntent)
+            context.startActivity(browserIntent(targetUri))
             onFallbackMessage?.invoke(currentAppStrings.playerTexts.openedInBrowser)
             true
         } catch (_: ActivityNotFoundException) {
             onFallbackMessage?.invoke(currentAppStrings.playerTexts.spotifyNotInstalled)
             false
         }
+    }
+}
+
+/** Ausdrücklich ein Browser: Öffnet Expressify selbst Spotify-Links, käme der Aufruf sonst hierher zurück. */
+private fun browserIntent(uri: Uri) = Intent(Intent.ACTION_VIEW, uri).apply {
+    selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null)).addCategory(Intent.CATEGORY_BROWSABLE)
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+}
+
+/** Öffnet eine Seite von `https://open.spotify.com/` im Browser; `false` bei anderen Adressen und ohne Browser. */
+fun openSpotifyPageInBrowser(context: Context, url: String): Boolean {
+    if (!url.startsWith(SPOTIFY_WEB_ADDRESS)) return false
+    return try {
+        context.startActivity(browserIntent(Uri.parse(url)))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }
 

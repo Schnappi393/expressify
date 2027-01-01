@@ -137,6 +137,7 @@ import coil3.compose.AsyncImage
 import com.spotify.expressive.data.repository.TrackCoverResolver
 import com.spotify.expressive.data.settings.LocalAppSettings
 import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.domain.model.songId
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import com.spotify.expressive.ui.i18n.playerTexts
@@ -578,6 +579,7 @@ fun TrackRowItem(
     onLongClick: (() -> Unit)? = null,
     trailingAccessory: (@Composable () -> Unit)? = null,
     swipeEnabled: Boolean = true,
+    menuPage: SongMenuPage = SongMenuPage(),
     modifier: Modifier = Modifier,
 ) {
     val texts = LocalAppStrings.current.playerTexts
@@ -585,6 +587,7 @@ fun TrackRowItem(
     val motion = MaterialTheme.motionScheme
     val settings = LocalAppSettings.current
     val creditsHandler = LocalSongCreditsHandler.current
+    val hasSongMenuEntries = LocalSongMenuHandler.current != null && track.songId != null
     val swipeQueueHandler = LocalSwipeToQueueHandler.current
     var showInlineOptionsMenu by remember { mutableStateOf(false) }
     val cornerRadius by animateDpAsState(
@@ -806,7 +809,7 @@ fun TrackRowItem(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                    } else if (onAddToPlaylist != null || creditsHandler != null) {
+                    } else if (onAddToPlaylist != null || creditsHandler != null || hasSongMenuEntries) {
                         Box {
                             IconButton(
                                 onClick = {
@@ -847,6 +850,7 @@ fun TrackRowItem(
                                         swipeQueueHandler(SwipeToQueueRequest(track.uri, track.name))
                                     },
                                 )
+                                SongMenuItems(track = track, onClose = { showInlineOptionsMenu = false }, page = menuPage)
                                 if (creditsHandler != null) {
                                     ExpressiveMenuItem(
                                         text = LocalAppStrings.current.songCredits,

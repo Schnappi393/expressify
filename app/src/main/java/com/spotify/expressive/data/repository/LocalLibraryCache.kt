@@ -1,6 +1,7 @@
 package com.spotify.expressive.data.repository
 
 import android.content.Context
+import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.Track
@@ -49,6 +50,25 @@ data class CachedPodcastShowEntry(
     val description: String? = null,
     val imageUrl: String? = null,
     val totalEpisodes: Int = 0,
+)
+
+@Serializable
+data class CachedAlbumEntry(
+    val id: String,
+    val uri: String,
+    val name: String,
+    val artists: List<String> = emptyList(),
+    val imageUrl: String? = null,
+    val releaseYear: String? = null,
+    val totalTracks: Int = 0,
+    val albumType: String = "album",
+    val releaseDate: String? = null,
+)
+
+@Serializable
+data class CachedSavedAlbums(
+    val albums: List<CachedAlbumEntry> = emptyList(),
+    val total: Int? = null,
 )
 
 @Serializable
@@ -189,6 +209,49 @@ object LocalLibraryCacheCodec {
         }.getOrDefault(emptyList())
     }
 
+    /** Anders als die übrigen Bereiche vollständig: Nur dann reicht beim Abgleich meist eine Seite. */
+    internal fun encodeAlbums(list: SavedAlbumList): String = json.encodeToString(
+        CachedSavedAlbums(
+            albums = list.albums.map { a ->
+                CachedAlbumEntry(
+                    id = a.id,
+                    uri = a.uri,
+                    name = a.name,
+                    artists = a.artists,
+                    imageUrl = a.imageUrl,
+                    releaseYear = a.releaseYear,
+                    totalTracks = a.totalTracks,
+                    albumType = a.albumType,
+                    releaseDate = a.releaseDate,
+                )
+            },
+            total = list.total,
+        ),
+    )
+
+    internal fun decodeAlbums(raw: String?): SavedAlbumList {
+        if (raw.isNullOrBlank()) return SavedAlbumList()
+        return runCatching {
+            val cached = json.decodeFromString<CachedSavedAlbums>(raw)
+            SavedAlbumList(
+                albums = cached.albums.map { e ->
+                    Album(
+                        id = e.id,
+                        uri = e.uri,
+                        name = e.name,
+                        artists = e.artists,
+                        imageUrl = e.imageUrl,
+                        releaseYear = e.releaseYear,
+                        totalTracks = e.totalTracks,
+                        albumType = e.albumType,
+                        releaseDate = e.releaseDate,
+                    )
+                },
+                total = cached.total,
+            )
+        }.getOrDefault(SavedAlbumList())
+    }
+
     fun encodeUser(user: UserProfile): String =
         json.encodeToString(
             CachedUserProfileEntry(
@@ -231,6 +294,11 @@ class LocalLibraryCache(context: Context) {
         appContext.getSharedPreferences(PREFS_NAME_V2, Context.MODE_PRIVATE)
     }
 
+    /** Eigene Datei, weil die Liste lang werden kann: So bremst sie den App-Start nicht, der die übrigen Bereiche liest. */
+    private val albumPrefs by lazy {
+        appContext.getSharedPreferences(ALBUM_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     @Volatile
     private var legacyCleared = false
 
@@ -265,6 +333,15 @@ class LocalLibraryCache(context: Context) {
     fun loadShows(): List<PodcastShow> =
         LocalLibraryCacheCodec.decodeShows(prefs.getString(KEY_SHOWS, null))
 
+    internal fun saveAlbums(list: SavedAlbumList) {
+        runCatching {
+            albumPrefs.edit().putString(KEY_ALBUMS, LocalLibraryCacheCodec.encodeAlbums(list)).apply()
+        }
+    }
+
+    internal fun loadAlbums(): SavedAlbumList =
+        LocalLibraryCacheCodec.decodeAlbums(albumPrefs.getString(KEY_ALBUMS, null))
+
     fun saveTracks(key: String, tracks: List<Track>) {
         runCatching {
             clearLegacyPrefsOnce()
@@ -288,6 +365,7 @@ class LocalLibraryCache(context: Context) {
     fun clearAll() {
         runCatching {
             prefs.edit().clear().apply()
+            albumPrefs.edit().clear().apply()
             clearLegacyPrefsOnce()
         }
     }
@@ -298,5 +376,7 @@ class LocalLibraryCache(context: Context) {
         const val KEY_PLAYLISTS = "cached_playlists_json"
         const val KEY_SHOWS = "cached_shows_json"
         const val KEY_USER = "cached_user_json"
+        const val ALBUM_PREFS_NAME = "spotify_saved_albums_cache"
+        const val KEY_ALBUMS = "saved_albums_json"
     }
 }

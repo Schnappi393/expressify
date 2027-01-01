@@ -21,6 +21,7 @@ import com.spotify.expressive.data.api.model.RemovePlaylistItemsRequest
 import com.spotify.expressive.data.api.model.RemoveTracksAtPositionsRequest
 import com.spotify.expressive.data.api.model.RemoveTracksRequest
 import com.spotify.expressive.data.api.model.ReorderPlaylistItemsRequest
+import com.spotify.expressive.data.api.model.SavedAlbumDto
 import com.spotify.expressive.data.api.model.SavedEpisodeDto
 import com.spotify.expressive.data.api.model.SavedShowDto
 import com.spotify.expressive.data.api.model.SavedTrackDto
@@ -232,6 +233,7 @@ interface SpotifyApiService {
     suspend fun getFollowedArtists(
         @Query("type") type: String = "artist",
         @Query("limit") limit: Int = 50,
+        @Query("after") after: String? = null,
     ): FollowedArtistsResponseDto
 
     @GET("me/following/contains")
@@ -270,6 +272,13 @@ interface SpotifyApiService {
     suspend fun getRecentlyPlayed(
         @Query("limit") limit: Int = 20,
     ): CursorPagingObject<PlayHistoryDto>
+
+    // ---------------------------------------------------------------- Gespeicherte Alben
+    @GET("me/albums")
+    suspend fun getSavedAlbums(
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+    ): PagingObject<SavedAlbumDto>
 
     // ---------------------------------------------------------------- Podcasts (Shows & Episodes)
     @GET("me/shows")

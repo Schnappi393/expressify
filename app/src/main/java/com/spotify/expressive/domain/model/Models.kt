@@ -162,6 +162,8 @@ data class Page<T>(
     val total: Int,
     val nextOffset: Int?,
     val rawPageSize: Int = items.size,
+    /** Gesetzt, wenn Spotify nicht geantwortet hat und die Einträge nur den zuletzt bekannten Stand zeigen. */
+    val fallbackReason: Throwable? = null,
 )
 
 enum class ProfileType {

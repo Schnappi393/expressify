@@ -11,6 +11,7 @@ import com.spotify.expressive.data.settings.LibraryFolder
 import com.spotify.expressive.data.settings.LibrarySectionType
 import com.spotify.expressive.data.settings.LibraryViewMode
 import com.spotify.expressive.data.settings.SettingsRepository
+import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.FollowedProfile
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastEpisode
@@ -58,6 +59,7 @@ data class LibraryUiState(
     val followedProfiles: List<FollowedProfile> = emptyList(),
     val originalPlaylists: List<Playlist> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    val savedAlbums: List<Album> = emptyList(),
     val followedShows: List<PodcastShow> = emptyList(),
     val savedEpisodes: List<PodcastEpisode> = emptyList(),
     val savedEpisodesTotal: Int = 0,
@@ -190,6 +192,11 @@ class LibraryViewModel(
         viewModelScope.launch {
             libraryRepository.followChanges.collect {
                 refreshFollows()
+            }
+        }
+        viewModelScope.launch {
+            libraryRepository.savedAlbums.collect { albums ->
+                _uiState.update { it.copy(savedAlbums = albums) }
             }
         }
         viewModelScope.launch {
@@ -505,7 +512,11 @@ class LibraryViewModel(
                         }
                     }
                 },
-                // 6. Recently Played context.uri-Abgleich für "Zuletzt gehört" & "Meist gehört"
+                // 6. Gespeicherte Alben (kommen über savedAlbums an)
+                async {
+                    libraryRepository.refreshSavedAlbums(force = isUserRefresh)
+                },
+                // 7. Recently Played context.uri-Abgleich für "Zuletzt gehört" & "Meist gehört"
                 async {
                     val recentEntries = libraryRepository.recentlyPlayedEntries(limit = 50).getOrDefault(emptyList())
                     listeningHistoryRepository?.mergeSpotifyRecentPlays(recentEntries)

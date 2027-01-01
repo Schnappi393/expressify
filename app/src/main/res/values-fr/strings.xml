@@ -23,6 +23,7 @@
     <string name="shortcut_last_playlist_short">Dernière playlist</string>
     <string name="shortcut_last_playlist_long">Lire la dernière playlist</string>
     <string name="shortcut_disabled">Raccourci indisponible</string>
+    <string name="search_in_app">Rechercher dans Expressify</string>
     <string name="widget_cd_play_pause">Lecture / pause</string>
     <string name="widget_cd_previous">Titre précédent</string>
     <string name="widget_cd_next">Titre suivant</string>

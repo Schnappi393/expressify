@@ -241,6 +241,7 @@ data class BrowseStrings(
     fun sectionLabel(section: HomeSectionType, strings: AppStrings): String = when (section) {
         HomeSectionType.CONTINUE_LISTENING -> strings.continueListening
         HomeSectionType.RECENTLY_PLAYED -> strings.recentlyPlayed
+        HomeSectionType.NEW_RELEASES -> strings.releaseTexts.sectionTitle
         HomeSectionType.TOP_TRACKS -> strings.yourTopTracks
         HomeSectionType.PODCASTS -> podcastsAndEpisodes
         HomeSectionType.SMART_MIXES -> strings.smartMixesTitle
@@ -250,6 +251,7 @@ data class BrowseStrings(
     fun sectionSubtitle(section: HomeSectionType, strings: AppStrings): String = when (section) {
         HomeSectionType.CONTINUE_LISTENING -> strings.continueListeningSub
         HomeSectionType.RECENTLY_PLAYED -> strings.recentlyPlayedSub
+        HomeSectionType.NEW_RELEASES -> strings.releaseTexts.sectionSubtitle
         HomeSectionType.TOP_TRACKS -> strings.yourTopTracksSub
         HomeSectionType.PODCASTS -> podcastsSectionSub
         HomeSectionType.SMART_MIXES -> strings.smartMixesSub

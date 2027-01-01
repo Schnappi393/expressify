@@ -228,6 +228,7 @@ data class SettingsStrings(
     fun label(value: LibrarySectionType): String = when (value) {
         LibrarySectionType.LIKED_AND_EPISODES -> secLiked
         LibrarySectionType.PLAYLISTS -> secPlaylists
+        LibrarySectionType.ALBUMS -> FeatureStrings.forResolved(language).yourAlbums
         LibrarySectionType.FOLLOWS -> secFollows
         LibrarySectionType.PODCASTS -> secPodcasts
     }
@@ -235,6 +236,7 @@ data class SettingsStrings(
     fun subtitle(value: LibrarySectionType): String = when (value) {
         LibrarySectionType.LIKED_AND_EPISODES -> secLikedSub
         LibrarySectionType.PLAYLISTS -> secPlaylistsSub
+        LibrarySectionType.ALBUMS -> FeatureStrings.forResolved(language).savedAlbums
         LibrarySectionType.FOLLOWS -> secFollowsSub
         LibrarySectionType.PODCASTS -> secPodcastsSub
     }
@@ -242,6 +244,7 @@ data class SettingsStrings(
     fun label(value: HomeSectionType): String = when (value) {
         HomeSectionType.CONTINUE_LISTENING -> homeContinue
         HomeSectionType.RECENTLY_PLAYED -> homeRecent
+        HomeSectionType.NEW_RELEASES -> ReleaseStrings.forResolved(language).sectionTitle
         HomeSectionType.TOP_TRACKS -> homeTop
         HomeSectionType.PODCASTS -> homePodcasts
         HomeSectionType.SMART_MIXES -> homeMixes
@@ -251,6 +254,7 @@ data class SettingsStrings(
     fun subtitle(value: HomeSectionType): String = when (value) {
         HomeSectionType.CONTINUE_LISTENING -> homeContinueSub
         HomeSectionType.RECENTLY_PLAYED -> homeRecentSub
+        HomeSectionType.NEW_RELEASES -> ReleaseStrings.forResolved(language).sectionSubtitle
         HomeSectionType.TOP_TRACKS -> homeTopSub
         HomeSectionType.PODCASTS -> homePodcastsSub
         HomeSectionType.SMART_MIXES -> homeMixesSub

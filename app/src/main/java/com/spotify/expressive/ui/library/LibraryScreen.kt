@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -107,6 +108,7 @@ import com.spotify.expressive.data.repository.sanitizePlaylistDescription
 import com.spotify.expressive.data.settings.LibraryFolder
 import com.spotify.expressive.data.settings.LibrarySectionType
 import com.spotify.expressive.data.settings.LibraryViewMode
+import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.FollowedProfile
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastEpisode
@@ -125,6 +127,7 @@ import com.spotify.expressive.ui.components.LikedSongsCoverArtwork
 import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
 import com.spotify.expressive.ui.i18n.LocalAppStrings
+import com.spotify.expressive.ui.i18n.featureTexts
 import com.spotify.expressive.ui.i18n.playlistTexts
 import java.util.Locale
 
@@ -169,6 +172,8 @@ fun LibraryScreen(
     onDeleteFolder: (String) -> Unit = {},
     onAssignPlaylistToFolder: (playlistId: String, folderId: String?) -> Unit = { _, _ -> },
     onTogglePlaylistInFolder: (folderId: String, playlistId: String) -> Unit = { _, _ -> },
+    onOpenAlbum: (Album) -> Unit = {},
+    onPlayAlbum: (Album) -> Unit = {},
     selectedDetailId: String? = null,
     gridColumns: Int = 2,
     modifier: Modifier = Modifier,
@@ -248,6 +253,13 @@ fun LibraryScreen(
         if (normalizedQuery.isEmpty()) uiState.followedProfiles
         else uiState.followedProfiles.filter { it.name.lowercase(Locale.ROOT).contains(normalizedQuery) }
     }
+    val filteredAlbums = remember(uiState.savedAlbums, normalizedQuery) {
+        if (normalizedQuery.isEmpty()) uiState.savedAlbums
+        else uiState.savedAlbums.filter {
+            it.name.lowercase(Locale.ROOT).contains(normalizedQuery) ||
+                it.artistLine.lowercase(Locale.ROOT).contains(normalizedQuery)
+        }
+    }
     val filteredShows = remember(uiState.followedShows, normalizedQuery) {
         if (normalizedQuery.isEmpty()) uiState.followedShows
         else uiState.followedShows.filter {
@@ -271,7 +283,7 @@ fun LibraryScreen(
         derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
     }
     val showFastScroller = showMusic && allDisplayedPlaylists.isNotEmpty() && activeFolder == null && isListScrollable
-    val estimatedPlaylistOffset = remember(isSearchExpanded, uiState.errorMessage, uiState.sectionOrder, showMusic, showPodcasts, uiState.likedSongsTotal, uiState.savedEpisodesTotal, filteredFollows.size, filteredShows.size, organized.visibleFolders.size) {
+    val estimatedPlaylistOffset = remember(isSearchExpanded, uiState.errorMessage, uiState.sectionOrder, showMusic, showPodcasts, uiState.likedSongsTotal, uiState.savedEpisodesTotal, filteredAlbums.size, filteredFollows.size, filteredShows.size, organized.visibleFolders.size) {
         var idx = 2 + (if (isSearchExpanded) 1 else 0) + (if (uiState.errorMessage != null) 1 else 0) // Header + Chips (+ Suche, Fehler)
         for (section in uiState.sectionOrder) {
             if (section == LibrarySectionType.PLAYLISTS) break
@@ -280,6 +292,7 @@ fun LibraryScreen(
                     if (showMusic) idx += 1
                     if (showPodcasts && (uiState.savedEpisodesTotal > 0 || uiState.savedEpisodes.isNotEmpty())) idx += 1
                 }
+                LibrarySectionType.ALBUMS -> if (showMusic && filteredAlbums.isNotEmpty()) idx += 1
                 LibrarySectionType.FOLLOWS -> if (showMusic && filteredFollows.isNotEmpty()) idx += 1
                 LibrarySectionType.PODCASTS -> {
                     if (showPodcasts && filteredShows.isNotEmpty()) idx += 1 + filteredShows.size
@@ -427,7 +440,7 @@ fun LibraryScreen(
                                 .focusRequester(focusRequester),
                         )
                         if (normalizedQuery.isNotEmpty()) {
-                            val totalHits = allDisplayedPlaylists.size + organized.visibleFolders.size + filteredFollows.size + filteredShows.size
+                            val totalHits = allDisplayedPlaylists.size + organized.visibleFolders.size + filteredAlbums.size + filteredFollows.size + filteredShows.size
                             Text(
                                 text = strings.libraryHits(totalHits),
                                 style = MaterialTheme.typography.labelMedium,
@@ -530,6 +543,45 @@ fun LibraryScreen(
                                         }
                                     },
                                 )
+                            }
+                        }
+                    }
+
+                    LibrarySectionType.ALBUMS -> {
+                        if (showMusic && filteredAlbums.isNotEmpty()) {
+                            item(key = "albums_section", contentType = "albums_section") {
+                                Spacer(Modifier.height(4.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column {
+                                        Text(
+                                            text = "${strings.featureTexts.yourAlbums} (${filteredAlbums.size})",
+                                            style = MaterialTheme.typography.titleLargeEmphasized,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        Text(
+                                            text = strings.featureTexts.latestSavedFirst,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        items(
+                                            items = filteredAlbums,
+                                            key = { it.id },
+                                            contentType = { "album_card" },
+                                        ) { album ->
+                                            ProfileAlbumCard(
+                                                album = album,
+                                                onOpen = { onOpenAlbum(album) },
+                                                onPlay = { onPlayAlbum(album) },
+                                                subtitle = album.artistLine,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

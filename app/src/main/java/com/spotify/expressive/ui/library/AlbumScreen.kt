@@ -65,12 +65,16 @@ import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.ExpressivePlayShuffleSplitButton
 import com.spotify.expressive.ui.components.ExpressivePullToRefreshBox
+import com.spotify.expressive.ui.components.LibraryToggleButton
+import com.spotify.expressive.ui.components.SongMenuPage
 import com.spotify.expressive.ui.components.TrackListSkeleton
 import com.spotify.expressive.ui.components.TrackRowItem
 import com.spotify.expressive.ui.components.formatTotalDurationGerman
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.browseTexts
+import com.spotify.expressive.ui.i18n.featureTexts
 import com.spotify.expressive.ui.i18n.fill
+import com.spotify.expressive.ui.i18n.playlistTexts
 import com.spotify.expressive.ui.i18n.releaseDateText
 import com.spotify.expressive.ui.theme.AlbumColors
 import com.spotify.expressive.ui.theme.AlbumPaletteExtractor
@@ -94,6 +98,7 @@ fun AlbumScreen(
     onAddToPlaylist: ((Track) -> Unit)? = null,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
+    onToggleSaved: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -103,6 +108,7 @@ fun AlbumScreen(
     val haptics = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val menuPage = remember(uiState.albumId) { SongMenuPage(albumId = uiState.albumId) }
     val collapseDistancePx = with(density) { 210.dp.toPx() }
     val collapseFraction by remember(collapseDistancePx) {
         derivedStateOf {
@@ -304,11 +310,33 @@ fun AlbumScreen(
 
                         Spacer(Modifier.height(16.dp))
 
-                        ExpressivePlayShuffleSplitButton(
-                            onPlayClick = { onPlayAll(false) },
-                            onShuffleClick = { onPlayAll(true) },
-                            playLabel = texts.playAlbum,
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExpressivePlayShuffleSplitButton(
+                                onPlayClick = { onPlayAll(false) },
+                                onShuffleClick = { onPlayAll(true) },
+                                playLabel = if (onToggleSaved != null) strings.playlistTexts.playAction else texts.playAlbum,
+                            )
+
+                            if (onToggleSaved != null) {
+                                LibraryToggleButton(
+                                    isSaved = uiState.isSaved,
+                                    label = if (uiState.isSaved) texts.saved else texts.save,
+                                    addDescription = strings.featureTexts.saveAlbum,
+                                    removeDescription = strings.featureTexts.removeAlbum,
+                                    onClick = {
+                                        haptics.performHapticFeedback(
+                                            if (uiState.isSaved) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
+                                        )
+                                        onToggleSaved()
+                                    },
+                                    enabled = uiState.album != null,
+                                )
+                            }
+                        }
 
                         Spacer(Modifier.height(6.dp))
                     }
@@ -363,6 +391,7 @@ fun AlbumScreen(
                                 onClick = { onPlayTrackAtIndex(track, index) },
                                 onLikeToggle = { onToggleLike(track) },
                                 onAddToPlaylist = onAddToPlaylist,
+                                menuPage = menuPage,
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }

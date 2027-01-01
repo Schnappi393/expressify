@@ -155,6 +155,16 @@ data class ShowDto(
 
 @Immutable
 @Serializable
+data class SavedAlbumDto(
+    @SerialName("added_at") val addedAt: String? = null,
+    @SerialName("album") val album: AlbumDto? = null,
+    @SerialName("item") val item: AlbumDto? = null,
+) {
+    val resolved: AlbumDto? get() = album ?: item
+}
+
+@Immutable
+@Serializable
 data class SavedShowDto(
     @SerialName("added_at") val addedAt: String? = null,
     @SerialName("show") val show: ShowSimplifiedDto? = null,

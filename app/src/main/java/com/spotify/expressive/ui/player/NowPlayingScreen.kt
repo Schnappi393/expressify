@@ -229,6 +229,7 @@ import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.ExpressiveLikeButton
 import com.spotify.expressive.ui.components.MorphingPlayPauseButton
 import com.spotify.expressive.ui.components.ShareCardGenerator
+import com.spotify.expressive.ui.components.SongMenuItems
 import com.spotify.expressive.ui.components.WavyLinearProgressIndicator
 import com.spotify.expressive.ui.components.formatDuration
 import com.spotify.expressive.ui.i18n.LocalAppStrings
@@ -1154,6 +1155,14 @@ fun NowPlayingScreen(
                                             onOpenDeskMode()
                                         },
                                     )
+
+                                    if (currentTrack != null) {
+                                        SongMenuItems(
+                                            track = currentTrack,
+                                            onClose = { showTopOptionsMenu = false },
+                                            knownArtists = playerState.artistRefs,
+                                        )
+                                    }
 
                                     if (!playerState.isPodcastEpisode && onOpenSongCredits != null && currentTrack != null) {
                                         ExpressiveMenuItem(

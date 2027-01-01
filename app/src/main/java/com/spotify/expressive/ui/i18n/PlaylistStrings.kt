@@ -167,6 +167,7 @@ data class PlaylistStrings(
     fun sectionTitle(section: LibrarySectionType): String = when (section) {
         LibrarySectionType.LIKED_AND_EPISODES -> sectionLikedTitle
         LibrarySectionType.PLAYLISTS -> sectionPlaylistsTitle
+        LibrarySectionType.ALBUMS -> FeatureStrings.forResolved(language).yourAlbums
         LibrarySectionType.FOLLOWS -> sectionFollowsTitle
         LibrarySectionType.PODCASTS -> sectionPodcastsTitle
     }
@@ -174,6 +175,7 @@ data class PlaylistStrings(
     fun sectionSubtitle(section: LibrarySectionType): String = when (section) {
         LibrarySectionType.LIKED_AND_EPISODES -> sectionLikedSubtitle
         LibrarySectionType.PLAYLISTS -> sectionPlaylistsSubtitle
+        LibrarySectionType.ALBUMS -> FeatureStrings.forResolved(language).savedAlbums
         LibrarySectionType.FOLLOWS -> sectionFollowsSubtitle
         LibrarySectionType.PODCASTS -> sectionPodcastsSubtitle
     }

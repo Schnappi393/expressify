@@ -16,6 +16,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Immutable
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -27,12 +29,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -124,7 +131,33 @@ class EqualizerManager(
     )
 
     private var lastApplied: AppliedEffects? = null
+
+    @Volatile
     private var persistJob: Job? = null
+
+    /** Laden und Speichern nie gleichzeitig, sonst könnte ein alter Stand einen gerade eingespielten überschreiben. */
+    private val storeMutex = Mutex()
+
+    /**
+     * Nur für `data/backup`: Gelesen wird erst, wenn die letzte Änderung gespeichert ist. Ein neuer Stand gilt sofort,
+     * auch für den laufenden Klang. Jeder Schlüssel unten im `companion object` steht auch in `BackupCatalog.equalizer`.
+     */
+    internal val backupStore: DataStore<Preferences> = object : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow {
+            persistJob?.join()
+            emitAll(dataStore.data)
+        }
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            persistJob?.join()
+            return storeMutex.withLock {
+                dataStore.updateData(transform).also {
+                    loadPersistedState()
+                    applyCurrentEffectsToHardware()
+                }
+            }
+        }
+    }
 
     private fun EqualizerUiState.toAppliedEffects() =
         AppliedEffects(enabled, bandGainsDb, bassBoostPercent, virtualizerPercent)
@@ -145,7 +178,7 @@ class EqualizerManager(
 
     init {
         scope.launch(Dispatchers.IO) {
-            loadPersistedState()
+            storeMutex.withLock { loadPersistedState() }
             // Bewusst abseits des Main-Threads: Das Anlegen der AudioFX-Effekte kostet beim App-Start etliche Millisekunden
             runCatching {
                 audioManager?.registerAudioDeviceCallback(
@@ -250,19 +283,21 @@ class EqualizerManager(
         persistJob?.cancel()
         persistJob = scope.launch(Dispatchers.IO) {
             delay(PERSIST_DEBOUNCE_MS)
-            val snapshot = _state.value
-            runCatching {
-                dataStore.edit { prefs ->
-                    prefs[KEY_EQ_ENABLED] = snapshot.enabled
-                    prefs[KEY_ACTIVE_PRESET_ID] = snapshot.activePresetId
-                    prefs[KEY_BAND_GAINS] = snapshot.bandGainsDb.joinToString(",") {
-                        String.format(java.util.Locale.US, "%.2f", it)
+            storeMutex.withLock {
+                val snapshot = _state.value
+                runCatching {
+                    dataStore.edit { prefs ->
+                        prefs[KEY_EQ_ENABLED] = snapshot.enabled
+                        prefs[KEY_ACTIVE_PRESET_ID] = snapshot.activePresetId
+                        prefs[KEY_BAND_GAINS] = snapshot.bandGainsDb.joinToString(",") {
+                            String.format(java.util.Locale.US, "%.2f", it)
+                        }
+                        prefs[KEY_BASS_BOOST] = snapshot.bassBoostPercent
+                        prefs[KEY_VIRTUALIZER] = snapshot.virtualizerPercent
+                        prefs[KEY_AUTO_SWITCH] = snapshot.autoSwitchEnabled
+                        prefs[KEY_CUSTOM_PRESETS_JSON] = json.encodeToString(snapshot.customPresets)
+                        prefs[KEY_AUTO_ROUTE_MAP_JSON] = json.encodeToString(snapshot.autoRoutePresets)
                     }
-                    prefs[KEY_BASS_BOOST] = snapshot.bassBoostPercent
-                    prefs[KEY_VIRTUALIZER] = snapshot.virtualizerPercent
-                    prefs[KEY_AUTO_SWITCH] = snapshot.autoSwitchEnabled
-                    prefs[KEY_CUSTOM_PRESETS_JSON] = json.encodeToString(snapshot.customPresets)
-                    prefs[KEY_AUTO_ROUTE_MAP_JSON] = json.encodeToString(snapshot.autoRoutePresets)
                 }
             }
         }

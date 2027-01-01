@@ -64,8 +64,10 @@ import com.spotify.expressive.ui.components.FittingLabel
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
 import com.spotify.expressive.ui.navigation.HomeRoute
 import com.spotify.expressive.ui.navigation.LibraryRoute
 import com.spotify.expressive.ui.navigation.SearchRoute
@@ -459,6 +461,12 @@ internal fun NavDestination?.isTopLevelTabRoute(): Boolean {
         hasRoute<SearchRoute>() ||
         hasRoute<LibraryRoute>() ||
         hasRoute<StatsRoute>()
+}
+
+/** `true`, wenn genau diese Seite schon vorn liegt. Sie ein zweites Mal zu öffnen, ergäbe beim Zurückgehen dieselbe Seite doppelt. */
+internal inline fun <reified T : Any> NavController.isShowing(matches: (T) -> Boolean): Boolean {
+    val entry = currentBackStackEntry ?: return false
+    return entry.destination.hasRoute<T>() && matches(entry.toRoute<T>())
 }
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {

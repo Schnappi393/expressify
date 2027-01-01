@@ -84,6 +84,7 @@ import com.spotify.expressive.ui.components.ConfirmDialog
 import com.spotify.expressive.ui.i18n.errorReason
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.currentAppStrings
+import com.spotify.expressive.ui.i18n.featureTexts
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playerTexts
 import com.spotify.expressive.ui.i18n.settingsTexts
@@ -93,30 +94,37 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.spotify.expressive.data.SpotifyConfig
 import com.spotify.expressive.data.audio.EqualizerManager
+import com.spotify.expressive.data.backup.BackupRepository
 import com.spotify.expressive.data.credits.SongCreditsRepository
 import com.spotify.expressive.data.history.ListeningHistoryRepository
 import com.spotify.expressive.data.history.SearchHistoryRepository
 import com.spotify.expressive.data.lyrics.LyricsTranslationManager
 import com.spotify.expressive.data.remote.openOfficialSpotifyApp
+import com.spotify.expressive.data.remote.openSpotifyPageInBrowser
 import com.spotify.expressive.data.settings.SettingsRepository
 import com.spotify.expressive.data.settings.ThemeMode
 import com.spotify.expressive.data.update.ChangelogManager
 import com.spotify.expressive.data.update.UpdateManager
 import com.spotify.expressive.data.update.UpdateState
 import com.spotify.expressive.di.PendingAppLaunchAction
+import com.spotify.expressive.domain.link.ShortLinkResolver
 import com.spotify.expressive.domain.model.PlayerArtistRef
 import com.spotify.expressive.domain.model.ProfileType
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.NewReleasesRepository
 import com.spotify.expressive.domain.repository.PlaybackAlertAction
+import com.spotify.expressive.domain.repository.PlaylistIndexRepository
 import com.spotify.expressive.system.MusicAlarmConfig
 import com.spotify.expressive.system.MusicAlarmManager
 import com.spotify.expressive.system.PodcastEpisodeMonitor
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.LocalAdaptiveLayout
 import com.spotify.expressive.ui.components.LocalSongCreditsHandler
+import com.spotify.expressive.ui.components.LocalSongMenuHandler
 import com.spotify.expressive.ui.components.LocalSwipeToQueueHandler
 import com.spotify.expressive.ui.components.ShareCardGenerator
+import com.spotify.expressive.ui.components.SongMenuHandler
 import com.spotify.expressive.ui.components.computeAdaptiveLayout
 import com.spotify.expressive.ui.components.formatTotalDurationGerman
 import com.spotify.expressive.ui.home.HomeScreen
@@ -136,6 +144,10 @@ import com.spotify.expressive.ui.library.ProfileDetailScreen
 import com.spotify.expressive.ui.library.ProfileDetailViewModel
 import com.spotify.expressive.ui.library.SavedEpisodesScreen
 import com.spotify.expressive.ui.library.SavedEpisodesViewModel
+import com.spotify.expressive.ui.link.SharedLinkHost
+import com.spotify.expressive.ui.link.SharedLinkUiState
+import com.spotify.expressive.ui.link.SharedLinkViewModel
+import com.spotify.expressive.ui.link.openSharedPage
 import com.spotify.expressive.ui.navigation.AlbumDetailRoute
 import com.spotify.expressive.ui.navigation.ArtistDiscographyRoute
 import com.spotify.expressive.ui.navigation.DesignStudioRoute
@@ -153,13 +165,22 @@ import com.spotify.expressive.ui.navigation.TopLevelDestination
 import com.spotify.expressive.ui.player.MiniPlayerBar
 import com.spotify.expressive.ui.player.NowPlayingScreen
 import com.spotify.expressive.ui.player.PlayerViewModel
+import com.spotify.expressive.ui.player.rememberSleepTimerNotificationRequest
 import com.spotify.expressive.ui.search.SearchScreen
 import com.spotify.expressive.ui.search.SearchViewModel
+import com.spotify.expressive.ui.settings.BackupSheet
+import com.spotify.expressive.ui.settings.BackupViewModel
 import com.spotify.expressive.ui.settings.DesignStudioScreen
 import com.spotify.expressive.ui.settings.MusicAlarmSheet
 import com.spotify.expressive.ui.settings.SettingsCategory
 import com.spotify.expressive.ui.settings.SettingsCategoryScreen
 import com.spotify.expressive.ui.settings.SettingsScreen
+import com.spotify.expressive.ui.song.SongDestination
+import com.spotify.expressive.ui.song.SongNavigationHost
+import com.spotify.expressive.ui.song.SongNavigationUiState
+import com.spotify.expressive.ui.song.SongNavigationViewModel
+import com.spotify.expressive.ui.song.SongPlaylistsSheet
+import com.spotify.expressive.ui.song.SongPlaylistsViewModel
 import com.spotify.expressive.ui.stats.StatsScreen
 import com.spotify.expressive.ui.stats.StatsViewModel
 import kotlinx.coroutines.flow.StateFlow
@@ -188,10 +209,14 @@ fun MainScaffold(
     songCreditsRepository: SongCreditsRepository? = null,
     lyricsTranslationManager: LyricsTranslationManager? = null,
     listeningHistoryRepository: ListeningHistoryRepository? = null,
+    playlistIndexRepository: PlaylistIndexRepository? = null,
     musicAlarmManager: MusicAlarmManager? = null,
     podcastEpisodeMonitor: PodcastEpisodeMonitor? = null,
+    backupRepository: BackupRepository? = null,
+    newReleasesRepository: NewReleasesRepository? = null,
     pendingLaunchActionFlow: StateFlow<PendingAppLaunchAction?>? = null,
     onConsumeLaunchAction: () -> PendingAppLaunchAction? = { null },
+    shortLinkResolver: ShortLinkResolver? = null,
     onPreviewThemeCover: (String?) -> Unit = {},
 ) {
     val navController = rememberNavController()
@@ -242,6 +267,7 @@ fun MainScaffold(
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     val hostActivity = remember(context) { context.findActivity() }
+    val requestSleepTimerNotification = rememberSleepTimerNotificationRequest()
     val handleAuthorizeAppRemote: () -> Unit = {
         val currentActivity = hostActivity ?: context.findActivity()
         if (currentActivity != null) {
@@ -286,6 +312,7 @@ fun MainScaffold(
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
     var showMusicAlarmSheet by rememberSaveable { mutableStateOf(false) }
+    var showBackupSheet by rememberSaveable { mutableStateOf(false) }
     var trackToAddToPlaylist by remember { mutableStateOf<Track?>(null) }
     var trackForCredits by remember { mutableStateOf<Track?>(null) }
 
@@ -293,6 +320,35 @@ fun MainScaffold(
         ?: remember { mutableStateOf(MusicAlarmConfig()) }
     val isAlarmPlaying by musicAlarmManager?.isAlarmPlaying?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(false) }
+
+    val sharedLinkViewModel: SharedLinkViewModel = viewModel(
+        factory = SharedLinkViewModel.factory(libraryRepository, shortLinkResolver),
+    )
+    val sharedLink by sharedLinkViewModel.uiState.collectAsStateWithLifecycle()
+    var sharedSearchText by remember { mutableStateOf<String?>(null) }
+
+    val songNavigationViewModel: SongNavigationViewModel = viewModel(
+        factory = SongNavigationViewModel.factory(libraryRepository),
+    )
+    val songNavigation by songNavigationViewModel.uiState.collectAsStateWithLifecycle()
+    val songPlaylistsViewModel: SongPlaylistsViewModel? = playlistIndexRepository?.let { index ->
+        viewModel(factory = SongPlaylistsViewModel.factory(index))
+    }
+
+    /** Nichts darf eine geöffnete Seite verdecken. Ein geteilter Link kann jederzeit kommen, also auch über jedem Sheet. */
+    val closeEverythingAbovePages: () -> Unit = {
+        isNowPlayingExpanded = false
+        isDeskModeActive = false
+        showQueueSheet = false
+        showEqualizerSheet = false
+        showMusicAlarmSheet = false
+        showBackupSheet = false
+        trackToAddToPlaylist = null
+        trackForCredits = null
+        songNavigationViewModel.dismiss()
+        songPlaylistsViewModel?.dismiss()
+        sharedLinkViewModel.dismiss()
+    }
 
     // App-Shortcuts & Podcast-Benachrichtigungs-Deep-Links ausführen
     val pendingAction by pendingLaunchActionFlow?.collectAsStateWithLifecycle()
@@ -342,6 +398,21 @@ fun MainScaffold(
                     )
                 }
             }
+            is PendingAppLaunchAction.OpenSharedText -> sharedLinkViewModel.open(action.text)
+            is PendingAppLaunchAction.OpenAlbum -> {
+                // Offene Ebenen würden die Albumseite verdecken
+                closeEverythingAbovePages()
+                if (!navController.isShowing<AlbumDetailRoute> { it.albumId == action.albumId }) {
+                    navController.navigate(
+                        AlbumDetailRoute(
+                            albumId = action.albumId,
+                            initialName = action.name,
+                            initialArtist = action.artist,
+                            initialCoverUrl = action.coverUrl,
+                        ),
+                    )
+                }
+            }
         }
     }
 
@@ -384,13 +455,51 @@ fun MainScaffold(
     // Jede Route außerhalb der 4 Haupt-Tabs ist eine Sub-Route (Detail-Ansichten, Einstellungen, Kategorien)
     val isOnSubRoute = currentDestination != null && !currentDestination.isTopLevelTabRoute()
 
+    val songPlaylists = songPlaylistsViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val songMenuHandler = remember(songNavigationViewModel, songPlaylistsViewModel) {
+        SongMenuHandler(
+            onOpenArtist = songNavigationViewModel::openArtist,
+            onOpenAlbum = songNavigationViewModel::openAlbum,
+            onFindInPlaylists = songPlaylistsViewModel?.let { it::show },
+        )
+    }
+
     val hasAnyModalOpen = showQueueSheet ||
         showEqualizerSheet ||
         showMusicAlarmSheet ||
+        showBackupSheet ||
         changelogState.shouldShowWhatsNew ||
         trackToAddToPlaylist != null ||
         trackForCredits != null ||
+        songNavigation != SongNavigationUiState.Idle ||
+        songPlaylists?.track != null ||
+        sharedLink != SharedLinkUiState.Idle ||
         updateState !is UpdateState.Idle
+
+    val openSongDestination: (SongDestination) -> Unit = { destination ->
+        closeEverythingAbovePages()
+        when (destination) {
+            is SongDestination.Artist -> if (!navController.isShowing<ProfileDetailRoute> { it.profileId == destination.id }) {
+                navController.navigate(
+                    ProfileDetailRoute(
+                        profileId = destination.id,
+                        profileType = ProfileType.ARTIST.name,
+                        initialName = destination.name,
+                    ),
+                )
+            }
+            is SongDestination.Album -> if (!navController.isShowing<AlbumDetailRoute> { it.albumId == destination.id }) {
+                navController.navigate(
+                    AlbumDetailRoute(
+                        albumId = destination.id,
+                        initialName = destination.name,
+                        initialArtist = destination.artist,
+                        initialCoverUrl = destination.coverUrl,
+                    ),
+                )
+            }
+        }
+    }
 
     val openArtistRef: (PlayerArtistRef) -> Unit = { artistRef ->
         val directId = artistRef.id.ifBlank { SpotifyConfig.idFromUri(artistRef.uri).orEmpty() }
@@ -567,6 +676,7 @@ fun MainScaffold(
         LocalSongCreditsHandler provides if (songCreditsRepository != null) {
             { track -> trackForCredits = track }
         } else null,
+        LocalSongMenuHandler provides songMenuHandler,
     ) {
     Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
@@ -777,7 +887,7 @@ fun MainScaffold(
             ) {
                 composable<HomeRoute> {
                     val homeViewModel: HomeViewModel = viewModel(
-                        factory = HomeViewModel.factory(libraryRepository, settingsRepository),
+                        factory = HomeViewModel.factory(libraryRepository, settingsRepository, newReleasesRepository),
                     )
                     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -880,6 +990,16 @@ fun MainScaffold(
                         },
                         onMoveSection = homeViewModel::moveSection,
                         onResetSectionOrder = homeViewModel::resetSectionOrder,
+                        onOpenAlbum = { album ->
+                            navController.navigate(
+                                AlbumDetailRoute(
+                                    albumId = album.id,
+                                    initialName = album.name,
+                                    initialArtist = album.artistLine,
+                                    initialCoverUrl = album.imageUrl,
+                                ),
+                            )
+                        },
                     )
                 }
 
@@ -889,6 +1009,14 @@ fun MainScaffold(
                     )
                     val searchState by searchViewModel.uiState.collectAsStateWithLifecycle()
                     val searchHistory by searchViewModel.searchHistory.collectAsStateWithLifecycle()
+                    LaunchedEffect(sharedSearchText) {
+                        val text = sharedSearchText
+                        // Eine gerade ausgeblendete ältere Suche darf den Text nicht übernehmen
+                        if (text != null && navController.currentBackStackEntry?.id == it.id) {
+                            sharedSearchText = null
+                            searchViewModel.onQueryChange(text)
+                        }
+                    }
 
                     SearchScreen(
                         uiState = searchState,
@@ -1080,6 +1208,17 @@ fun MainScaffold(
                             onDeleteFolder = libraryViewModel::deleteFolder,
                             onAssignPlaylistToFolder = libraryViewModel::assignPlaylistToFolder,
                             onTogglePlaylistInFolder = libraryViewModel::togglePlaylistInFolder,
+                            onOpenAlbum = { album ->
+                                navController.navigate(
+                                    AlbumDetailRoute(
+                                        albumId = album.id,
+                                        initialName = album.name,
+                                        initialArtist = album.artistLine,
+                                        initialCoverUrl = album.imageUrl,
+                                    ),
+                                )
+                            },
+                            onPlayAlbum = { album -> playerViewModel.playContext(contextUri = album.uri) },
                             modifier = paneMod,
                         )
                     }
@@ -1116,6 +1255,7 @@ fun MainScaffold(
                                     onAddToPlaylist = { trackToAddToPlaylist = it },
                                     onReAuthenticate = onReAuthenticate,
                                     listeningHistoryRepository = listeningHistoryRepository,
+                                    playlistIndexRepository = playlistIndexRepository,
                                 )
                             }
                         }
@@ -1216,6 +1356,15 @@ fun MainScaffold(
                         factory = AlbumDetailViewModel.factory(route, libraryRepository),
                     )
                     val albumState by albumViewModel.uiState.collectAsStateWithLifecycle()
+                    LaunchedEffect(albumState.saveError) {
+                        albumState.saveError?.let { message ->
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(message)
+                            }
+                            albumViewModel.onSaveErrorShown()
+                        }
+                    }
 
                     AlbumScreen(
                         uiState = albumState,
@@ -1259,6 +1408,7 @@ fun MainScaffold(
                         onAddToPlaylist = { trackToAddToPlaylist = it },
                         onRefresh = albumViewModel::refresh,
                         onRetry = albumViewModel::load,
+                        onToggleSaved = albumViewModel::toggleSaved,
                     )
                 }
 
@@ -1347,6 +1497,9 @@ fun MainScaffold(
                                     snackbarHostState.showSnackbar(msg)
                                 }
                             },
+                            onOpenBackup = if (backupRepository != null) {
+                                { showBackupSheet = true }
+                            } else null,
                         )
                     } else {
                         SettingsScreen(
@@ -1360,6 +1513,9 @@ fun MainScaffold(
                                 navController.navigate(SettingsCategoryRoute(category.id))
                             },
                             onSelectLanguage = settingsRepository::setAppLanguage,
+                            onOpenBackup = if (backupRepository != null) {
+                                { showBackupSheet = true }
+                            } else null,
                         )
                     }
                 }
@@ -1501,6 +1657,7 @@ fun MainScaffold(
                         onAddToPlaylist = { trackToAddToPlaylist = it },
                         onReAuthenticate = onReAuthenticate,
                         listeningHistoryRepository = listeningHistoryRepository,
+                        playlistIndexRepository = playlistIndexRepository,
                     )
                 }
 
@@ -1752,8 +1909,14 @@ fun MainScaffold(
             onSeekBack15s = playerViewModel::seekBack15s,
             onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed,
             onToggleSaveEpisode = playerViewModel::toggleCurrentEpisodeSaved,
-            onSetSleepTimer = playerViewModel::setSleepTimer,
-            onSetSleepTimerEndOfEpisode = playerViewModel::setSleepTimerEndOfEpisode,
+            onSetSleepTimer = { minutes ->
+                playerViewModel.setSleepTimer(minutes)
+                requestSleepTimerNotification()
+            },
+            onSetSleepTimerEndOfEpisode = {
+                playerViewModel.setSleepTimerEndOfEpisode()
+                requestSleepTimerNotification()
+            },
             onSetSleepTimerFadeOutEnabled = playerViewModel::setSleepTimerFadeOutEnabled,
             onSetSleepTimerFadeOutDuration = playerViewModel::setSleepTimerFadeOutDuration,
             onCancelSleepTimer = playerViewModel::cancelSleepTimer,
@@ -1815,6 +1978,89 @@ fun MainScaffold(
         onDismissCredits = { trackForCredits = null },
         updateState = updateState,
         updateManager = updateManager,
+        playlistIndexRepository = playlistIndexRepository,
+    )
+
+    if (songPlaylistsViewModel != null && songPlaylists?.track != null) {
+        val openPlaylist: (PlaylistDetailRoute) -> Unit = { route ->
+            closeEverythingAbovePages()
+            if (!navController.isShowing<PlaylistDetailRoute> { it.playlistId == route.playlistId }) {
+                navController.navigate(route)
+            }
+        }
+        SongPlaylistsSheet(
+            uiState = songPlaylists,
+            onOpenPlaylist = { playlist ->
+                openPlaylist(
+                    PlaylistDetailRoute(
+                        playlistId = playlist.id,
+                        initialName = playlist.name,
+                        initialCoverUrl = playlist.imageUrl,
+                    ),
+                )
+            },
+            onOpenLikedSongs = {
+                openPlaylist(
+                    PlaylistDetailRoute(
+                        playlistId = PlaylistDetailRoute.LIKED_SONGS_ID,
+                        initialName = currentAppStrings.likedSongs,
+                    ),
+                )
+            },
+            onDismiss = songPlaylistsViewModel::dismiss,
+        )
+    }
+
+    SongNavigationHost(
+        uiState = songNavigation,
+        onSelectArtist = songNavigationViewModel::selectArtist,
+        onOpen = openSongDestination,
+        onFailed = { message ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            }
+        },
+        onDismiss = songNavigationViewModel::dismiss,
+    )
+
+    SharedLinkHost(
+        uiState = sharedLink,
+        playerState = playerState,
+        onOpenPage = { link ->
+            closeEverythingAbovePages()
+            navController.openSharedPage(link)
+        },
+        onSearch = { query ->
+            closeEverythingAbovePages()
+            sharedSearchText = query
+            lastTopLevelTab = TopLevelDestination.SEARCH
+            navController.navigate(SearchRoute) {
+                popUpTo(navController.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+        },
+        onMessage = { message ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val webAddress = message.webAddress
+                val result = snackbarHostState.showSnackbar(
+                    message = message.text,
+                    actionLabel = webAddress?.let { currentAppStrings.featureTexts.openInBrowser },
+                    duration = if (webAddress != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed && webAddress != null && !openSpotifyPageInBrowser(context, webAddress)) {
+                    snackbarHostState.showSnackbar(currentAppStrings.featureTexts.linkNotOpened)
+                }
+            }
+        },
+        onPlayTrack = { track -> playerViewModel.playTracks(listOf(track), startIndex = 0) },
+        onAddToQueue = { track -> playerViewModel.addToQueue(track.uri, track.name, track) },
+        onAddToPlaylist = { trackToAddToPlaylist = it },
+        onPlayEpisode = playOrToggleEpisode,
+        onSeekToMs = playerViewModel::seekToMs,
+        onToggleEpisodeSaved = sharedLinkViewModel::toggleEpisodeSaved,
+        onDismiss = sharedLinkViewModel::dismiss,
     )
 
     if (showMusicAlarmSheet && musicAlarmManager != null) {
@@ -1827,6 +2073,14 @@ fun MainScaffold(
                 scope.launch { snackbarHostState.showSnackbar(msg) }
             },
             onDismiss = { showMusicAlarmSheet = false },
+        )
+    }
+
+    if (showBackupSheet && backupRepository != null) {
+        BackupSheet(
+            viewModel = viewModel(factory = BackupViewModel.factory(backupRepository)),
+            isHapticsEnabled = appSettings.hapticFeedbackEnabled,
+            onDismiss = { showBackupSheet = false },
         )
     }
 

@@ -11,6 +11,7 @@ import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.ui.i18n.browseTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
+import com.spotify.expressive.ui.i18n.featureTexts
 import com.spotify.expressive.ui.navigation.AlbumDetailRoute
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,9 @@ data class AlbumDetailUiState(
     val tracks: List<Track> = emptyList(),
     val label: String? = null,
     val likedTrackIds: Set<String> = emptySet(),
+    val isSaved: Boolean = false,
+    /** Warum das Speichern oder Entfernen scheiterte; wird einmal gemeldet. */
+    val saveError: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -48,14 +52,22 @@ class AlbumDetailViewModel(
             title = route.initialName,
             artistLine = route.initialArtist,
             coverUrl = route.initialCoverUrl,
+            isSaved = libraryRepository.savedAlbums.value.any { it.id == route.albumId },
         ),
     )
     val uiState: StateFlow<AlbumDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var savedStateJob: Job? = null
 
     init {
         load(forceRefresh = false, isUserRefresh = false)
+        loadSavedState(forceRefresh = false)
+        viewModelScope.launch {
+            libraryRepository.albumSavedChanges.collect { (albumId, saved) ->
+                if (albumId == route.albumId) _uiState.update { it.copy(isSaved = saved) }
+            }
+        }
         viewModelScope.launch {
             libraryRepository.likedChanges.collect { (trackId, liked) ->
                 _uiState.update { current ->
@@ -68,7 +80,40 @@ class AlbumDetailViewModel(
 
     fun load() = load(forceRefresh = true, isUserRefresh = false)
 
-    fun refresh() = load(forceRefresh = true, isUserRefresh = true)
+    fun refresh() {
+        load(forceRefresh = true, isUserRefresh = true)
+        loadSavedState(forceRefresh = true)
+    }
+
+    private fun loadSavedState(forceRefresh: Boolean) {
+        savedStateJob?.cancel()
+        savedStateJob = viewModelScope.launch {
+            libraryRepository.isAlbumSaved(route.albumId, forceRefresh = forceRefresh).onSuccess { saved ->
+                _uiState.update { it.copy(isSaved = saved) }
+            }
+        }
+    }
+
+    fun toggleSaved() {
+        val album = _uiState.value.album ?: return
+        val target = !_uiState.value.isSaved
+        // Eine noch laufende Abfrage kennt diese Änderung nicht
+        savedStateJob?.cancel()
+        _uiState.update { it.copy(isSaved = target, saveError = null) }
+        viewModelScope.launch {
+            // Den vorherigen Stand meldet das Repository über albumSavedChanges, auch nach mehrmaligem Tippen
+            libraryRepository.setAlbumSaved(album.copy(id = route.albumId), target).onFailure { error ->
+                val texts = currentAppStrings.featureTexts
+                _uiState.update {
+                    it.copy(saveError = currentAppStrings.errorText(error, if (target) texts.albumNotSaved else texts.albumNotRemoved))
+                }
+            }
+        }
+    }
+
+    fun onSaveErrorShown() {
+        _uiState.update { it.copy(saveError = null) }
+    }
 
     private fun load(forceRefresh: Boolean, isUserRefresh: Boolean) {
         loadJob?.cancel()

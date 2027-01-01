@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -135,13 +136,13 @@ class ListeningHistoryRepository(
                     ?: return@forEach
                 val alreadyTracked = current.any { existing ->
                     existing.uri == entry.track.uri &&
-                        kotlin.math.abs(existing.startedAtEpochMs - playedEpoch) < 120_000L
+                        kotlin.math.abs(existing.startedAtEpochMs - playedEpoch) < SAME_PLAY_WINDOW_MS
                 }
                 if (!alreadyTracked) {
                     val safeListenMs = entry.track.durationMs.coerceIn(30_000L, 600_000L)
                     val record =
                         ListeningSessionRecord(
-                            id = "sp_${entry.track.id}_$playedEpoch",
+                            id = "$SPOTIFY_RECORD_PREFIX${entry.track.id}_$playedEpoch",
                             trackId = entry.track.id,
                             uri = entry.track.uri,
                             title = entry.track.name,
@@ -161,6 +162,31 @@ class ListeningHistoryRepository(
                 _sessions.update { latest -> pruneRecords((latest + additions).distinctBy { it.id }) }
                 saveToDisk()
             }
+        }
+    }
+
+    /** Gespeicherter Verlauf, sobald er beim App-Start gelesen ist. */
+    suspend fun loadedSessions(): List<ListeningSessionRecord> {
+        historyLoaded.await()
+        return _sessions.value
+    }
+
+    /**
+     * Ergänzt den Verlauf um Einträge aus einer Sicherung und liefert die Zahl der neuen.
+     * Gilt erst, wenn die Datei geschrieben ist: Scheitert das, wirft der Aufruf und der Verlauf bleibt unverändert.
+     */
+    suspend fun mergeBackup(records: List<ListeningSessionRecord>): Int = withContext(Dispatchers.IO) {
+        historyLoaded.await()
+        writeMutex.withLock {
+            val before = _sessions.value
+            val merged = pruneRecords(mergeListeningHistory(before, records))
+            writeRecords(merged)
+            // Kam währenddessen ein neuer Eintrag dazu, bleibt er erhalten; sein eigener Speicherauftrag wartet schon
+            _sessions.update { current ->
+                if (current === before) merged else pruneRecords(mergeListeningHistory(current, records))
+            }
+            val knownIds = before.mapTo(HashSet()) { it.id }
+            merged.count { it.id !in knownIds }
         }
     }
 
@@ -206,16 +232,20 @@ class ListeningHistoryRepository(
         writeMutex.withLock {
             val records = _sessions.value
             if (records === lastWrittenRecords) return
-            runCatching {
-                val tmp = File(storageFile.parentFile, "$FILE_NAME.tmp")
-                tmp.writeText(json.encodeToString(records), Charsets.UTF_8)
-                if (!tmp.renameTo(storageFile)) {
-                    storageFile.writeText(json.encodeToString(records), Charsets.UTF_8)
-                    tmp.delete()
-                }
-                lastWrittenRecords = records
-            }
+            runCatching { writeRecords(records) }
         }
+    }
+
+    /** Nur mit [writeMutex] aufrufen. Wirft, wenn das Schreiben scheitert; der nächste Speicherversuch schreibt dann auf jeden Fall. */
+    private fun writeRecords(records: List<ListeningSessionRecord>) {
+        lastWrittenRecords = null
+        val tmp = File(storageFile.parentFile, "$FILE_NAME.tmp")
+        tmp.writeText(json.encodeToString(records), Charsets.UTF_8)
+        if (!tmp.renameTo(storageFile)) {
+            storageFile.writeText(json.encodeToString(records), Charsets.UTF_8)
+            tmp.delete()
+        }
+        lastWrittenRecords = records
     }
 
     private companion object {

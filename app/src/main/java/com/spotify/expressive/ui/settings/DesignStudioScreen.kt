@@ -126,7 +126,7 @@ fun DesignStudioScreen(
     val texts = strings.settingsTexts
 
     var previewPlaying by remember { mutableStateOf(true) }
-    var activeIcon by remember { mutableStateOf(AppIconManager.getCurrentEnabledIcon(context)) }
+    var activeIcon by remember(settings.selectedAppIconId) { mutableStateOf(AppIconManager.getCurrentEnabledIcon(context)) }
 
     LaunchedEffect(Unit) {
         val enabledNow = AppIconManager.getCurrentEnabledIcon(context)

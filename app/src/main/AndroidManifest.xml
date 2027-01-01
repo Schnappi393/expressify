@@ -16,6 +16,12 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Sleep-Timer als Live-Anzeige: Vordergrunddienst, Status-Symbol und pünktliches Ende bei schlafendem Gerät -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Package Visibility (Android 11+): App Remote SDK muss die offizielle Spotify-App finden -->
     <queries>
         <package android:name="com.spotify.music" />
@@ -59,6 +65,37 @@
                 <data
                     android:host="callback"
                     android:scheme="spotifyexpressive" />
+            </intent-filter>
+
+            <!-- Teilen an Expressify -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Eintrag im Menü für markierten Text -->
+            <intent-filter android:label="@string/search_in_app">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Spotify-Links: wirkt erst, wenn der Nutzer es in den Android-Einstellungen erlaubt (kein autoVerify).
+                 Das Schema „spotify:“ bleibt der offiziellen App, sonst landeten Aufrufe an sie hier. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="open.spotify.com"
+                    android:scheme="https" />
             </intent-filter>
         </activity>
 
@@ -266,6 +303,22 @@
             android:name=".system.PodcastCheckJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Hintergrund-Job für Neuerscheinungen gefolgter Künstler -->
+        <service
+            android:name=".system.NewReleaseCheckJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Laufender Sleep-Timer mit Live-Anzeige; kein anderer Diensttyp passt, denn die Musik spielt die Spotify-App -->
+        <service
+            android:name=".system.SleepTimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Sleep timer set by the user: shows the remaining time, fades out the media volume and pauses playback in another app when it ends" />
+        </service>
     </application>
 
 </manifest>

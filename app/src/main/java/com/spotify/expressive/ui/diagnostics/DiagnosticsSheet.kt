@@ -4,6 +4,7 @@ package com.spotify.expressive.ui.diagnostics
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spotify.expressive.MainActivity
 import com.spotify.expressive.diagnostics.CrashReport
 import com.spotify.expressive.diagnostics.DiagnosticEntry
 import com.spotify.expressive.diagnostics.DiagnosticsLogger
@@ -632,5 +634,8 @@ private fun shareReport(context: Context, text: String, title: String) {
         putExtra(Intent.EXTRA_SUBJECT, "Expressify – $title")
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(sendIntent, title))
+    val chooser = Intent.createChooser(sendIntent, title)
+        // Expressify nimmt selbst Text entgegen und stünde sonst mit in der Auswahl
+        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java)))
+    context.startActivity(chooser)
 }

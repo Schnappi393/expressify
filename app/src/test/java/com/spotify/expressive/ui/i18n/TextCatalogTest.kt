@@ -15,6 +15,9 @@ class TextCatalogTest {
         "PlaylistAction" to PlaylistActionStrings::forResolved,
         "Player" to PlayerStrings::forResolved,
         "Browse" to BrowseStrings::forResolved,
+        "Feature" to FeatureStrings::forResolved,
+        "Backup" to BackupStrings::forResolved,
+        "Release" to ReleaseStrings::forResolved,
     )
 
     private val placeholder = Regex("""\{\w+\}""")

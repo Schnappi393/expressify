@@ -107,6 +107,8 @@ class MusicAlarmManager(
     private val libraryRepository: LibraryRepository,
     private val json: Json,
     private val scope: CoroutineScope,
+    /** Läuft, bevor der Wecker Lautstärke und Wiedergabe anfasst. */
+    private val onAlarmStart: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val prefs by lazy {
@@ -203,6 +205,7 @@ class MusicAlarmManager(
 
     fun triggerAlarmPlayback() {
         val cfg = _config.value
+        onAlarmStart()
         _isAlarmPlaying.value = true
         postAlarmNotification(cfg)
 

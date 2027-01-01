@@ -6,6 +6,7 @@ import com.spotify.expressive.ui.components.ConfirmDialog
 import com.spotify.expressive.ui.components.FittingLabel
 import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.statusBarScrim
+import com.spotify.expressive.ui.i18n.backupTexts
 import com.spotify.expressive.ui.i18n.settingsTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import android.Manifest
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
@@ -98,6 +100,7 @@ import com.spotify.expressive.data.settings.ThemeMode
 import com.spotify.expressive.data.settings.VisualizerColorMode
 import com.spotify.expressive.data.settings.VisualizerStyle
 import com.spotify.expressive.ui.i18n.LocalAppStrings
+import com.spotify.expressive.ui.i18n.releaseTexts
 import com.spotify.expressive.ui.i18n.resolveAppLanguage
 import kotlin.math.roundToInt
 
@@ -157,6 +160,7 @@ fun SettingsScreen(
     onOpenCategory: (SettingsCategory) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenBackup: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -283,6 +287,22 @@ fun SettingsScreen(
                     onOpenCategory(category)
                 },
             )
+        }
+
+        if (onOpenBackup != null) {
+            item(key = "category_backup", contentType = "category") {
+                SettingsCategoryRowCard(
+                    title = strings.backupTexts.title,
+                    subtitle = strings.backupTexts.cardSubtitle,
+                    icon = Icons.Filled.SettingsBackupRestore,
+                    onClick = {
+                        if (settings.hapticFeedbackEnabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        }
+                        onOpenBackup()
+                    },
+                )
+            }
         }
 
         // Dezente Versions-Fußzeile
@@ -444,6 +464,11 @@ fun SettingsCategoryScreen(
             settingsRepository.setPodcastNotificationsEnabled(true)
             onTogglePodcastNotifications?.invoke(true)
         }
+    }
+    val newReleasePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) settingsRepository.setNewReleaseNotificationsEnabled(true)
     }
     val (appVersion, buildCode) = rememberAppVersionInfo(context)
     val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -1047,6 +1072,25 @@ fun SettingsCategoryScreen(
                                 Text(texts.pbPodcastCheck)
                             }
                         }
+
+                        Spacer(Modifier.height(14.dp))
+                        SettingsSwitchRow(
+                            title = strings.releaseTexts.notifications,
+                            subtitle = strings.releaseTexts.notificationsSub,
+                            checked = settings.newReleaseNotificationsEnabled,
+                            onCheckedChange = { enabled ->
+                                val needsPermission = enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                if (needsPermission) {
+                                    newReleasePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    settingsRepository.setNewReleaseNotificationsEnabled(enabled)
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -1125,6 +1169,10 @@ fun SettingsCategoryScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(texts.whatsNew(appVersion))
                         }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        SpotifyLinksSettingsRow()
 
                         if (!isRemoteConnected) {
                             Spacer(Modifier.height(10.dp))

@@ -63,6 +63,10 @@ data class PlaylistTrackChangeEvent(
     val trackUri: String,
     val added: Boolean,
     val track: Track? = null,
+    /** Stand der Playlist nach dieser Änderung, sofern Spotify ihn genannt hat. */
+    val snapshotId: String? = null,
+    /** Stand, den die App vor dieser Änderung zuletzt gesehen hat. */
+    val previousSnapshotId: String? = null,
 )
 
 interface LibraryRepository {
@@ -82,6 +86,9 @@ interface LibraryRepository {
     ): Result<Page<Track>>
     suspend fun search(query: String): Result<SearchResults>
     suspend fun isLiked(trackIds: List<String>): Result<List<Boolean>>
+
+    /** Wie [isLiked], aber `null`, wenn es gerade nicht zu erfahren ist (dort dann `false`). */
+    suspend fun isLikedOrUnknown(trackId: String): Boolean? = isLiked(listOf(trackId)).getOrNull()?.firstOrNull()
     suspend fun setLiked(trackId: String, liked: Boolean): Result<Unit>
     suspend fun devices(): Result<List<PlaybackDevice>>
     suspend fun transferPlayback(deviceId: String, play: Boolean): Result<Unit>
@@ -234,6 +241,21 @@ interface LibraryRepository {
 
     /** Ändert sich, sobald einem Künstler gefolgt / entfolgt wurde. */
     val followChanges: Flow<Pair<String, Boolean>>
+
+    // ---------------------------------------------------------------- Gespeicherte Alben
+    /** Alle gespeicherten Alben, zuletzt gespeicherte zuerst: sofort aus dem Zwischenspeicher, eigene Änderungen inbegriffen. */
+    val savedAlbums: StateFlow<List<Album>>
+
+    /** Gleicht [savedAlbums] mit Spotify ab; ohne [force] nur, wenn das nicht gerade erst geschehen ist. */
+    suspend fun refreshSavedAlbums(force: Boolean = false): Result<Unit>
+
+    suspend fun isAlbumSaved(albumId: String, forceRefresh: Boolean = false): Result<Boolean>
+
+    /** Speichert ein Album in der Bibliothek oder entfernt es. Schlägt das fehl, gilt überall wieder der vorherige Stand. */
+    suspend fun setAlbumSaved(album: Album, saved: Boolean): Result<Unit>
+
+    /** Album-ID und ob es gespeichert ist. Kommt sofort und nach einem Fehler noch einmal mit dem vorherigen Stand. */
+    val albumSavedChanges: Flow<Pair<String, Boolean>>
 
     // ---------------------------------------------------------------- Podcasts (Shows & Episoden)
     suspend fun savedShows(offset: Int = 0, limit: Int = 50): Result<Page<PodcastShow>>

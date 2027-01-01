@@ -35,8 +35,8 @@ data class ChangelogFeatureItem(
 @Immutable
 data class ChangelogUiState(
     val shouldShowWhatsNew: Boolean = false,
-    val currentVersionName: String = "1.10.12",
-    val currentVersionCode: Long = 29L,
+    val currentVersionName: String = "1.11.0",
+    val currentVersionCode: Long = 30L,
     val lastSeenVersionName: String? = null,
     val isLoadingGitHubNotes: Boolean = false,
     val githubReleaseTitle: String? = null,
@@ -177,46 +177,46 @@ class ChangelogManager(
                 val s = com.spotify.expressive.ui.i18n.currentAppStrings
                 return listOf(
                     ChangelogFeatureItem(
-                        iconKey = "devices",
-                        badge = s.whatsNewConnectBadge,
-                        title = s.whatsNewConnectTitle,
-                        description = s.whatsNewConnectDesc,
-                    ),
-                    ChangelogFeatureItem(
-                        iconKey = "design_studio",
-                        badge = s.whatsNewNameBadge,
-                        title = s.whatsNewNameTitle,
-                        description = s.whatsNewNameDesc,
-                    ),
-                    ChangelogFeatureItem(
-                        iconKey = "lyrics_translate",
+                        iconKey = "interactive_player",
                         badge = s.whatsNewF1Badge,
                         title = s.whatsNewF1Title,
                         description = s.whatsNewF1Desc,
                     ),
                     ChangelogFeatureItem(
-                        iconKey = "podcast_video",
+                        iconKey = "smart_mixes",
                         badge = s.whatsNewF2Badge,
                         title = s.whatsNewF2Title,
                         description = s.whatsNewF2Desc,
                     ),
                     ChangelogFeatureItem(
-                        iconKey = "login",
+                        iconKey = "playlist_library",
                         badge = s.whatsNewF3Badge,
                         title = s.whatsNewF3Title,
                         description = s.whatsNewF3Desc,
-                    ),
-                    ChangelogFeatureItem(
-                        iconKey = "repeat",
-                        badge = s.whatsNewF5Badge,
-                        title = s.whatsNewF5Title,
-                        description = s.whatsNewF5Desc,
                     ),
                     ChangelogFeatureItem(
                         iconKey = "song_credits",
                         badge = s.whatsNewF4Badge,
                         title = s.whatsNewF4Title,
                         description = s.whatsNewF4Desc,
+                    ),
+                    ChangelogFeatureItem(
+                        iconKey = "link",
+                        badge = s.whatsNewF5Badge,
+                        title = s.whatsNewF5Title,
+                        description = s.whatsNewF5Desc,
+                    ),
+                    ChangelogFeatureItem(
+                        iconKey = "sleep_fade",
+                        badge = s.whatsNewF6Badge,
+                        title = s.whatsNewF6Title,
+                        description = s.whatsNewF6Desc,
+                    ),
+                    ChangelogFeatureItem(
+                        iconKey = "backup",
+                        badge = s.whatsNewF7Badge,
+                        title = s.whatsNewF7Title,
+                        description = s.whatsNewF7Desc,
                     ),
                 )
             }

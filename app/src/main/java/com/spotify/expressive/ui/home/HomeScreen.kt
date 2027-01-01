@@ -30,9 +30,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -110,6 +112,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.spotify.expressive.data.mixes.SmartMix
 import com.spotify.expressive.data.settings.HomeSectionType
+import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastEpisode
 import com.spotify.expressive.domain.model.PodcastShow
@@ -124,6 +127,7 @@ import com.spotify.expressive.ui.components.ErrorBanner
 import com.spotify.expressive.ui.components.ExpressivePullToRefreshBox
 import com.spotify.expressive.ui.components.HomeScreenSkeleton
 import com.spotify.expressive.ui.components.PodcastContinueQueueSheet
+import com.spotify.expressive.ui.components.SongMenuItems
 import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
 import com.spotify.expressive.ui.i18n.LocalAppStrings
@@ -131,6 +135,7 @@ import com.spotify.expressive.ui.i18n.browseTexts
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.hoursAndMinutes
 import com.spotify.expressive.ui.i18n.releaseDateText
+import com.spotify.expressive.ui.i18n.releaseTexts
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
@@ -177,6 +182,7 @@ fun HomeScreen(
     onRemovePodcastFromQueue: (PodcastEpisode) -> Unit = {},
     onMoveSection: (Int, Int) -> Unit = { _, _ -> },
     onResetSectionOrder: () -> Unit = {},
+    onOpenAlbum: (Album) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val texts = LocalAppStrings.current.browseTexts
@@ -443,6 +449,30 @@ fun HomeScreen(
                     }
                 }
 
+                HomeSectionType.NEW_RELEASES -> {
+                    if (showMusicSections && uiState.newReleases.isNotEmpty()) {
+                        item(key = "new_releases_section", contentType = "carousel_section") {
+                            SectionHeader(
+                                title = strings.releaseTexts.sectionTitle,
+                                subtitle = strings.releaseTexts.sectionSubtitle,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(
+                                    items = uiState.newReleases,
+                                    key = { it.id },
+                                    contentType = { "new_release_card" },
+                                ) { album ->
+                                    NewReleaseCard(album = album, onOpen = { onOpenAlbum(album) })
+                                }
+                            }
+                        }
+                    }
+                }
+
                 HomeSectionType.TOP_TRACKS -> {
                     if (showMusicSections && uiState.topTracks.isNotEmpty()) {
                         item(key = "top_tracks_section", contentType = "carousel_section") {
@@ -693,6 +723,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1199,6 +1230,7 @@ private fun HomeTrackLongPressMenu(
                 },
             )
         }
+        SongMenuItems(track = track, onClose = onDismiss)
         ExpressiveMenuItem(
             text = if (isLiked) strings.playlistTexts.removeFromLiked else strings.playlistTexts.addToLiked,
             icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

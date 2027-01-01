@@ -31,6 +31,7 @@ import com.spotify.expressive.data.settings.SettingsRepository
 import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.PlaylistIndexRepository
 import com.spotify.expressive.ui.components.ShareCardGenerator
 import com.spotify.expressive.ui.components.formatTotalDurationGerman
 import com.spotify.expressive.ui.i18n.currentAppStrings
@@ -70,6 +71,7 @@ internal fun PlaylistDetailRouteContent(
     onAddToPlaylist: (Track) -> Unit,
     onReAuthenticate: () -> Unit,
     listeningHistoryRepository: ListeningHistoryRepository? = null,
+    playlistIndexRepository: PlaylistIndexRepository? = null,
 ) {
     val detailViewModel: PlaylistDetailViewModel = viewModel(
         key = "playlist_detail_${route.playlistId}",
@@ -127,6 +129,7 @@ internal fun PlaylistDetailRouteContent(
         currentPlayingTrackUri = playerState.trackUri,
         bottomContentPadding = bottomContentPadding,
         showBackButton = showBackButton,
+        playlistIndex = playlistIndexRepository,
         onBack = onBack,
         onPlayAll = { shuffle, visibleTracks ->
             val contextUri = detailState.contextUri
@@ -365,6 +368,7 @@ internal fun SettingsTwoPaneHost(
     onTogglePodcastNotifications: (Boolean) -> Unit,
     onCheckPodcastsNow: (() -> Unit)?,
     onShowMessage: (String) -> Unit,
+    onOpenBackup: (() -> Unit)? = null,
 ) {
     var selectedTargetKey by rememberSaveable { mutableStateOf("design_studio") }
 
@@ -383,6 +387,7 @@ internal fun SettingsTwoPaneHost(
                 onOpenDesignStudio = { selectedTargetKey = "design_studio" },
                 onOpenCategory = { category -> selectedTargetKey = "cat:${category.id}" },
                 onSelectLanguage = settingsRepository::setAppLanguage,
+                onOpenBackup = onOpenBackup,
             )
         }
 

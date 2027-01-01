@@ -1,6 +1,8 @@
 package com.spotify.expressive
 
 import com.spotify.expressive.data.repository.LocalLibraryCacheCodec
+import com.spotify.expressive.data.repository.SavedAlbumList
+import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.Track
@@ -106,5 +108,25 @@ class LocalLibraryCacheCodecTest {
         assertTrue(LocalLibraryCacheCodec.decodeTracks("legacy|||delimited###data").isEmpty())
         assertTrue(LocalLibraryCacheCodec.decodeShows(null).isEmpty())
         assertNull(LocalLibraryCacheCodec.decodeUser("not-json"))
+    }
+
+    @Test
+    fun savedAlbumsKeepOrderTotalAndSpecialCharacters() {
+        val album = Album(
+            id = "a1",
+            uri = "spotify:album:a1",
+            name = "Sólo ### \"Live\" 🎧",
+            artists = listOf("Ällä", "東京ノイズ"),
+            imageUrl = "https://i.scdn.co/image/a1",
+            releaseYear = "2024",
+            totalTracks = 12,
+            albumType = "single",
+            releaseDate = "2024-05-01",
+        )
+        val sparse = album.copy(id = "a2", imageUrl = null, releaseYear = null, releaseDate = null)
+        val list = SavedAlbumList(listOf(album, sparse), total = 2)
+        assertEquals(list, LocalLibraryCacheCodec.decodeAlbums(LocalLibraryCacheCodec.encodeAlbums(list)))
+        assertEquals(SavedAlbumList(), LocalLibraryCacheCodec.decodeAlbums("{kaputt"))
+        assertEquals(SavedAlbumList(), LocalLibraryCacheCodec.decodeAlbums(null))
     }
 }
