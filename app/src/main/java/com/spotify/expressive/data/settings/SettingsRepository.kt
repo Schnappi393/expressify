@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -725,6 +726,10 @@ class SettingsRepository(
     val playlistLastPlayedTimestamps: StateFlow<Map<String, Long>> = dataStore.data
         .map { prefs -> decodeLongMap(prefs[KEY_PLAYLIST_LAST_PLAYED]) }
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    /** Zuletzt gespielte Playlist, direkt aus dem Speicher: [playlistLastPlayedTimestamps] ist kurz nach dem App-Start noch leer. */
+    suspend fun lastPlayedPlaylistId(): String? =
+        decodeLongMap(dataStore.data.first()[KEY_PLAYLIST_LAST_PLAYED]).maxByOrNull { it.value }?.key
 
     /** Lokale + dedupliziert abgeglichene Wiedergabezähler (playlistId -> count) für "Meist gehört". */
     val playlistPlayCounts: StateFlow<Map<String, Long>> = dataStore.data

@@ -59,6 +59,10 @@ data class ArtistDiscographyRoute(
 @Serializable
 data object SavedEpisodesRoute
 
+/** Playlist aus eingefügtem Text oder einer Datei. */
+@Serializable
+data object PlaylistImportRoute
+
 @Serializable
 data object SettingsRoute
 

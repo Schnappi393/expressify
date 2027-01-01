@@ -162,7 +162,10 @@ data class Page<T>(
     val total: Int,
     val nextOffset: Int?,
     val rawPageSize: Int = items.size,
-    /** Gesetzt, wenn Spotify nicht geantwortet hat und die Einträge nur den zuletzt bekannten Stand zeigen. */
+    /**
+     * Gesetzt, wenn Spotify die Abfrage nicht beantwortet hat und die Einträge nur ein Ersatz sind: der zuletzt bekannte Stand oder ein Ausschnitt.
+     * Ebenso, solange die Reihenfolge der Playlist gespeichert wird, denn dann passen ihre Seiten nicht zusammen.
+     */
     val fallbackReason: Throwable? = null,
 )
 

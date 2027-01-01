@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -92,6 +93,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -118,6 +121,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -158,6 +162,10 @@ import com.spotify.expressive.ui.theme.AlbumColors
 import com.spotify.expressive.ui.theme.AlbumPaletteExtractor
 import kotlin.math.roundToInt
 
+/** Weiterer Eintrag im Menü der Playlist-Seite. Er steht dort auch bei den Lieblingssongs. */
+@Immutable
+data class PlaylistMenuEntry(val text: String, val icon: ImageVector, val onClick: () -> Unit)
+
 /**
  * Detailansicht einer Playlist oder der "Lieblingssongs" (`Liked Songs`):
  * - Großer expressiver Header mit Cover, Titel, Beschreibung und `ExpressivePlayShuffleSplitButton`
@@ -193,7 +201,17 @@ fun PlaylistDetailScreen(
     onShowMessage: ((String) -> Unit)? = null,
     showBackButton: Boolean = true,
     playlistIndex: PlaylistIndexRepository? = null,
+    extraMenuEntries: List<PlaylistMenuEntry> = emptyList(),
+    /** Schwebt über dem Mini-Player, solange nicht ausgewählt oder umsortiert wird. */
+    bottomNotice: (@Composable () -> Unit)? = null,
+    /** Blendet im Menü aus, was die Playlist verändern würde. */
+    isLocked: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Hinweis über den Songs, zum Beispiel zu einem Filter. Er erklärt auch eine leere Liste. */
+    listNotice: (@Composable () -> Unit)? = null,
+    onSelectedTracksAdded: ((List<Track>) -> Unit)? = null,
+    /** Höhe der Leiste für die Mehrfachauswahl, sonst 0. Meldungen sollen sie nicht verdecken. */
+    onSelectionBarHeightChange: (Dp) -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val texts = strings.playlistTexts
@@ -204,7 +222,7 @@ fun PlaylistDetailScreen(
     val listState = rememberLazyListState()
     var selectedTrackForOptions by remember { mutableStateOf<Track?>(null) }
     var showRemoveOwnPlaylistDialog by remember { mutableStateOf(false) }
-    var showEditPlaylistSheet by remember { mutableStateOf(false) }
+    var showEditPlaylistSheet by rememberSaveable { mutableStateOf(false) }
     var showDuplicatesSheet by remember { mutableStateOf(false) }
     var showMergeSheet by remember { mutableStateOf(false) }
     var showBatchAddSheet by remember { mutableStateOf(false) }
@@ -230,9 +248,22 @@ fun PlaylistDetailScreen(
         onReorderTrack != null &&
         uiState.originalTracks.size > 1
 
+    // Verschoben wird nach Plätzen der Anzeige: Mit Sortierung, Suche oder Sperre träfe es den falschen Song
+    LaunchedEffect(canEnterReorder) {
+        if (!canEnterReorder) isReorderMode = false
+    }
+
     // Das Suchfeld steht ganz oben in der Liste und muss auch nach dem Scrollen sichtbar werden
     LaunchedEffect(isSearchExpanded) {
         if (isSearchExpanded) listState.scrollToItem(0)
+    }
+
+    // Beim Einschalten soll der Hinweis zu sehen sein; beim Drehen bleibt die Liste, wo sie ist
+    var hadListNotice by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(listNotice != null) {
+        val isNew = listNotice != null && !hadListNotice
+        hadListNotice = listNotice != null
+        if (isNew) listState.animateScrollToItem(0)
     }
 
     BackHandler(enabled = isSelectionMode || isReorderMode) {
@@ -324,7 +355,7 @@ fun PlaylistDetailScreen(
         if (isPureOled) Color.Black else lerp(backgroundColor, animatedTopColor, 0.72f)
     }
 
-    val onEditPlaylistAction: (() -> Unit)? = if (!uiState.isLikedSongs && uiState.isOwnPlaylist && onSavePlaylistEdits != null) {
+    val onEditPlaylistAction: (() -> Unit)? = if (!isLocked && !uiState.isLikedSongs && uiState.isOwnPlaylist && onSavePlaylistEdits != null) {
         {
             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
             onClearEditError?.invoke()
@@ -341,10 +372,10 @@ fun PlaylistDetailScreen(
     val onOpenDuplicatesAction: (() -> Unit)? = if (!uiState.isLikedSongs && uiState.canModifyPlaylist && onRemoveDuplicates != null) {
         { showDuplicatesSheet = true }
     } else null
-    val onOpenMergeAction: (() -> Unit)? = if (!uiState.isLikedSongs && libraryRepository != null && onMergeWithPlaylist != null) {
+    val onOpenMergeAction: (() -> Unit)? = if (!isLocked && !uiState.isLikedSongs && libraryRepository != null && onMergeWithPlaylist != null) {
         { showMergeSheet = true }
     } else null
-    val onLibraryToggleAction: (() -> Unit)? = if (!uiState.isLikedSongs && onToggleInLibrary != null) {
+    val onLibraryToggleAction: (() -> Unit)? = if (!isLocked && !uiState.isLikedSongs && onToggleInLibrary != null) {
         {
             if (uiState.isInLibrary && uiState.isOwnPlaylist) {
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -361,6 +392,7 @@ fun PlaylistDetailScreen(
     val hasDuplicatesBanner = !isReorderMode && !isSelectionMode && uiState.canModifyPlaylist && duplicates.isNotEmpty() && onRemoveDuplicates != null
     val hasPermissionBanner = uiState.errorMessage != null && uiState.isPermissionError
     val trackStartIndex = 1 +
+        (if (listNotice != null) 1 else 0) +
         (if (isReorderMode) 1 else 0) +
         (if (hasDuplicatesBanner) 1 else 0) +
         (if (hasPermissionBanner) 1 else 0)
@@ -418,6 +450,10 @@ fun PlaylistDetailScreen(
                         onLibraryToggleClick = onLibraryToggleAction,
                     )
                 }
+
+        if (listNotice != null) {
+            item(key = "list_notice", contentType = "list_notice") { listNotice() }
+        }
 
         if (isReorderMode) {
             item(key = "reorder_mode_banner", contentType = "reorder_banner") {
@@ -673,7 +709,7 @@ fun PlaylistDetailScreen(
                 }
             }
 
-            !uiState.isLoading && uiState.tracks.isEmpty() && searchQuery.isBlank() -> {
+            !uiState.isLoading && uiState.tracks.isEmpty() && searchQuery.isBlank() && listNotice == null -> {
                 item(key = "empty_playlist_card", contentType = "empty_playlist") {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -911,10 +947,11 @@ fun PlaylistDetailScreen(
         onStartReorder = onStartReorderAction,
         duplicateCount = if (uiState.canModifyPlaylist) duplicates.size else 0,
         onOpenDuplicates = onOpenDuplicatesAction,
-        onDuplicatePlaylist = if (!uiState.isLikedSongs && onDuplicatePlaylist != null) onDuplicatePlaylist else null,
+        onDuplicatePlaylist = if (!isLocked && !uiState.isLikedSongs && onDuplicatePlaylist != null) onDuplicatePlaylist else null,
         onOpenMergeSheet = onOpenMergeAction,
         onSharePlaylistCard = if (!uiState.isLikedSongs && onSharePlaylistCard != null) onSharePlaylistCard else null,
         onLibraryToggleClick = onLibraryToggleAction,
+        extraMenuEntries = extraMenuEntries,
         modifier = Modifier.align(Alignment.TopCenter),
     )
 
@@ -935,12 +972,46 @@ fun PlaylistDetailScreen(
         )
     }
 
+    val isPlainList = !isSelectionMode && !isReorderMode
+    val playingRows = remember(displayedTracks, currentPlayingTrackUri, trackStartIndex, isPlainList) {
+        displayedTracks.indices
+            .filter { isPlainList && displayedTracks[it].uri == currentPlayingTrackUri }
+            .map { it + trackStartIndex }
+    }
+    JumpToPlayingSongButton(
+        listState = listState,
+        playingRows = playingRows,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            // Lässt Snackbar, Fortschritt und Schnellscroll-Leiste frei
+            .padding(
+                end = if (showFastScroller) 42.dp else 16.dp,
+                bottom = bottomContentPadding + if (bottomNotice == null) 52.dp else 100.dp,
+            ),
+    )
+    if (bottomNotice != null && isPlainList) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomContentPadding + 10.dp),
+        ) { bottomNotice() }
+    }
+
+    var selectionBarHeight by remember { mutableStateOf(0.dp) }
+    val reportSelectionBarHeight by rememberUpdatedState(onSelectionBarHeightChange)
+    DisposableEffect(isSelectionMode, selectionBarHeight) {
+        reportSelectionBarHeight(if (isSelectionMode) selectionBarHeight else 0.dp)
+        onDispose { reportSelectionBarHeight(0.dp) }
+    }
+
     // Floating Multi-Select Aktionsleiste am unteren Rand oberhalb von Mini-Player / Navigation
     AnimatedVisibility(
         visible = isSelectionMode,
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = bottomContentPadding + 10.dp),
+            .padding(bottom = bottomContentPadding + 10.dp)
+            .onSizeChanged { selectionBarHeight = with(density) { it.height.toDp() } },
         enter = fadeIn() + scaleIn(initialScale = 0.94f),
         exit = fadeOut() + scaleOut(targetScale = 0.94f),
     ) {
@@ -1025,6 +1096,7 @@ fun PlaylistDetailScreen(
             onAdded = { playlistName, count ->
                 isSelectionMode = false
                 selectedKeys = emptySet()
+                onSelectedTracksAdded?.invoke(selectedTracksList)
                 onShowMessage?.invoke(texts.addedTo(count, playlistName))
             },
             onError = { msg -> onShowMessage?.invoke(msg) },
@@ -1346,6 +1418,7 @@ private fun PlaylistCollapsingTopBar(
     onOpenMergeSheet: (() -> Unit)?,
     onSharePlaylistCard: (() -> Unit)?,
     onLibraryToggleClick: (() -> Unit)?,
+    extraMenuEntries: List<PlaylistMenuEntry>,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -1508,7 +1581,7 @@ private fun PlaylistCollapsingTopBar(
                 }
             }
 
-            if (!uiState.isLikedSongs && (onEditPlaylist != null || onStartReorder != null || onOpenDuplicates != null || onDuplicatePlaylist != null || onOpenMergeSheet != null || onSharePlaylistCard != null || onLibraryToggleClick != null)) {
+            if (extraMenuEntries.isNotEmpty() || onEditPlaylist != null || onStartReorder != null || onOpenDuplicates != null || onDuplicatePlaylist != null || onOpenMergeSheet != null || onSharePlaylistCard != null || onLibraryToggleClick != null) {
                 Box {
                     FilledTonalIconButton(
                         onClick = {
@@ -1584,6 +1657,16 @@ private fun PlaylistCollapsingTopBar(
                                 onClick = {
                                     playlistMenuExpanded = false
                                     onOpenMergeSheet()
+                                },
+                            )
+                        }
+                        extraMenuEntries.forEach { entry ->
+                            ExpressiveMenuItem(
+                                text = entry.text,
+                                icon = entry.icon,
+                                onClick = {
+                                    playlistMenuExpanded = false
+                                    entry.onClick()
                                 },
                             )
                         }

@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#fonctionnalités)
-[![Release](https://img.shields.io/badge/Version-v1.11.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.11.0)
+[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurer-votre-propre-client-id-spotify-gratuit)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -68,6 +68,7 @@
 - **Outils pro pour playlists :** Création, édition du nom/description/pochette (Android Photo Picker), réorganisation par glisser-déposer, sélection multiple, suppression des doublons, duplication et fusion.
 - **Organisation :** Tri par les plus écoutés, récents, nom, nombre de titres ou créateur ; vue grille/liste, épinglage, dossiers locaux, recherche rapide et pagination complète (1 000+ titres).
 - **Smart Mixes & statistiques :** Mix locaux (Favoris oubliés, Décennies, Artistes), Top 50, Audio DNA et bilan hebdomadaire avec graphique sur 7 jours et carte thermique horaire.
+- **Restaurer, importer et créer :** Enregistrez un tri dans Spotify, repérez les titres devenus indisponibles, retrouvez des versions précédentes, importez des playlists depuis un texte/CSV et exportez-les, écoutez des dossiers entiers, enregistrez la file d’attente comme playlist et créez vos pochettes.
 - **Podcasts :** Chapitres, vitesse de lecture, progression, notifications de nouveaux épisodes et bouton **« Ouvrir la vidéo dans Spotify »** à la seconde près.
 - **Cartes à partager & crédits :** Partage de paroles en image stylisée ; producteurs, auteurs, label, ISRC et infos Wikipédia.
 

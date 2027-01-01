@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import com.spotify.expressive.data.audio.EqualizerManager
 import com.spotify.expressive.data.credits.SongCreditsRepository
 import com.spotify.expressive.data.update.ChangelogManager
@@ -32,6 +33,8 @@ import com.spotify.expressive.ui.player.OledDeskModeScreen
 import com.spotify.expressive.ui.player.PlayerViewModel
 import com.spotify.expressive.ui.player.QueueBottomSheet
 import com.spotify.expressive.ui.player.PlayerViewModel.RemoteVolumeOverlayState
+import com.spotify.expressive.ui.player.SavableQueue
+import com.spotify.expressive.ui.player.savableQueue
 import com.spotify.expressive.ui.update.ExpressiveUpdateSheet
 import com.spotify.expressive.ui.update.WhatsNewExpressiveSheet
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +74,7 @@ internal fun MainScaffoldOverlays(
     updateState: UpdateState,
     updateManager: UpdateManager?,
     playlistIndexRepository: PlaylistIndexRepository? = null,
+    onSaveQueue: (SavableQueue) -> Unit = {},
 ) {
     AnimatedVisibility(
         visible = isDeskModeActive,
@@ -92,6 +96,9 @@ internal fun MainScaffoldOverlays(
     RemoteVolumeHudOverlay(remoteVolumeOverlay = remoteVolumeOverlay)
 
     if (showQueueSheet) {
+        val savableQueue = remember(playerState.trackUri, playerState.isRemembered, queueState) {
+            savableQueue(playerState, queueState)
+        }
         QueueBottomSheet(
             playerState = playerState,
             queueState = queueState,
@@ -102,6 +109,7 @@ internal fun MainScaffoldOverlays(
                 onDismissQueueSheet()
             },
             onDismiss = onDismissQueueSheet,
+            onSaveAsPlaylist = { onSaveQueue(savableQueue) }.takeIf { savableQueue.tracks.isNotEmpty() },
         )
     }
 

@@ -65,6 +65,18 @@ object LibraryOrganizationHelper {
         return sorted.map { it.value }
     }
 
+    /** Alle Playlists eines Ordners so gereiht, wie der geöffnete Ordner sie zeigt. [sortedPlaylists] ist schon sortiert. */
+    fun folderPlaylists(
+        folder: LibraryFolder,
+        sortedPlaylists: List<Playlist>,
+        pinnedIds: List<String>,
+    ): List<Playlist> {
+        val memberIds = folder.playlistIds.toSet()
+        val pinnedIndexMap = pinnedIds.withIndex().associate { it.value to it.index }
+        val (pinned, regular) = sortedPlaylists.filter { it.id in memberIds }.partition { it.id in pinnedIndexMap }
+        return pinned.sortedBy { pinnedIndexMap.getValue(it.id) } + regular
+    }
+
     fun organizePlaylists(
         allPlaylists: List<Playlist>,
         sortOption: LibraryPlaylistSortOption,

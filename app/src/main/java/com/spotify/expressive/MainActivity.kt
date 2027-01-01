@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.spotify.expressive.data.SpotifyConfig
+import com.spotify.expressive.data.cover.CoverFiles
 import com.spotify.expressive.di.PendingAppLaunchAction
 import com.spotify.expressive.diagnostics.DiagnosticsLogger
 import com.spotify.expressive.diagnostics.LogCategory
@@ -207,6 +208,8 @@ class MainActivity : ComponentActivity() {
                                 lyricsTranslationManager = appContainer.lyricsTranslationManager,
                                 listeningHistoryRepository = appContainer.listeningHistoryRepository,
                                 playlistIndexRepository = appContainer.playlistIndexRepository,
+                                playlistVersionRepository = appContainer.playlistVersionRepository,
+                                playlistOrderSaver = appContainer.playlistOrderSaver,
                                 musicAlarmManager = appContainer.musicAlarmManager,
                                 podcastEpisodeMonitor = appContainer.podcastEpisodeMonitor,
                                 backupRepository = appContainer.backupRepository,
@@ -230,6 +233,9 @@ class MainActivity : ComponentActivity() {
                                         DiagnosticsLogger.logInfo(LogCategory.AUTH, "Benutzer hat sich abgemeldet")
                                         appContainer.playbackController.disconnect()
                                         appContainer.authRepository.logout()
+                                        // Nur beim Abmelden selbst: Läuft die Anmeldung bloß ab, bleiben die Stände für die nächste erhalten
+                                        appContainer.playlistVersionRepository.clear()
+                                        CoverFiles(applicationContext).clear()
                                     }
                                 },
                             )

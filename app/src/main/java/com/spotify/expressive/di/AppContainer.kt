@@ -19,7 +19,9 @@ import com.spotify.expressive.data.history.ListeningHistoryRepository
 import com.spotify.expressive.data.link.HttpShortLinkResolver
 import com.spotify.expressive.data.lyrics.LyricsTranslationManager
 import com.spotify.expressive.data.remote.SpotifyRemoteManager
+import com.spotify.expressive.data.repository.BackgroundPlaylistOrderSaver
 import com.spotify.expressive.data.repository.CachedPlaylistIndexRepository
+import com.spotify.expressive.data.repository.LocalPlaylistVersionRepository
 import com.spotify.expressive.data.repository.PrefsNewReleasesStore
 import com.spotify.expressive.data.repository.SpotifyLibraryRepository
 import com.spotify.expressive.data.repository.SpotifyNewReleasesRepository
@@ -27,6 +29,7 @@ import com.spotify.expressive.data.repository.SpotifyNewReleasesSource
 import com.spotify.expressive.data.sensor.SensorGestureManager
 import com.spotify.expressive.data.settings.AccentPreset
 import com.spotify.expressive.data.settings.SettingsRepository
+import com.spotify.expressive.data.transfer.AndroidSongListFiles
 import com.spotify.expressive.data.update.ChangelogManager
 import com.spotify.expressive.diagnostics.DiagnosticsLogger
 import com.spotify.expressive.diagnostics.DiagnosticsNetworkInterceptor
@@ -38,11 +41,13 @@ import com.spotify.expressive.domain.repository.AuthState
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.NewReleasesRepository
 import com.spotify.expressive.domain.repository.PlaybackController
+import com.spotify.expressive.domain.repository.PlaylistVersionRepository
 import com.spotify.expressive.system.MusicAlarmManager
 import com.spotify.expressive.system.NewReleaseMonitor
 import com.spotify.expressive.system.PodcastEpisodeMonitor
 import com.spotify.expressive.system.SleepTimerService
 import com.spotify.expressive.system.SpotifyQuickSettingsTileService
+import com.spotify.expressive.ui.library.PlaylistSortOption
 import com.spotify.expressive.ui.theme.AlbumColorsStore
 import com.spotify.expressive.ui.theme.AlbumPaletteExtractor
 import kotlinx.coroutines.CoroutineScope
@@ -283,6 +288,20 @@ class AppContainer(context: Context) {
         scope = appScope,
     )
 
+    /** Dauerhaft und nicht nur zwischengespeichert: Diese Stände lassen sich nirgends neu abfragen. */
+    val playlistVersionRepository: PlaylistVersionRepository = LocalPlaylistVersionRepository(
+        libraryRepository = libraryRepository,
+        directory = File(context.filesDir, "playlist_versions"),
+        json = json,
+        scope = appScope,
+    )
+
+    val playlistOrderSaver = BackgroundPlaylistOrderSaver(
+        libraryRepository = libraryRepository,
+        scope = appScope,
+        onSaved = { playlistId -> settingsRepository.setPlaylistSortOption(playlistId, PlaylistSortOption.DEFAULT.name) },
+    )
+
     val listeningHistoryRepository = ListeningHistoryRepository(
         context = context,
         json = json,
@@ -399,6 +418,12 @@ class AppContainer(context: Context) {
         }
         appScope.launch {
             authManager.authState.collect { if (it == AuthState.LoggedOut) playlistIndexRepository.clear() }
+        }
+        appScope.launch {
+            authManager.authState.collect { if (it == AuthState.LoggedOut) AndroidSongListFiles(appContext).deleteSharedFiles() }
+        }
+        appScope.launch {
+            authManager.authState.collect { if (it == AuthState.LoggedOut) playlistOrderSaver.clear() }
         }
         // Für jeden neu gestellten Sleep-Timer die Live-Anzeige starten; sie endet von selbst mit ihm
         appScope.launch {

@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#funzionalità)
-[![Release](https://img.shields.io/badge/Version-v1.11.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.11.0)
+[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configura-il-tuo-client-id-spotify-gratuito)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -68,6 +68,7 @@
 - **Strumenti pro per playlist:** Crea playlist, modifica nome/descrizione/copertina (Android Photo Picker), riordino drag & drop, selezione multipla, rimozione duplicati, duplica e unisci playlist.
 - **Organizzazione:** Ordina per più ascoltati, recenti, nome, numero di brani o autore; vista griglia/elenco, playlist fissate, cartelle locali, ricerca rapida e paginazione completa (1.000+ brani).
 - **Smart Mixes e statistiche:** Mix locali (Preferiti dimenticati, Decenni, Artisti), Top 50, Audio DNA e riepilogo settimanale con grafico 7 giorni e mappa oraria.
+- **Ripristinare, importare e creare:** Salva l’ordine in Spotify, trova i brani non più riproducibili, recupera versioni precedenti, importa playlist da testo/CSV ed esportale, riproduci cartelle intere, salva la coda come playlist e crea le tue copertine.
 - **Podcast:** Capitoli, velocità di riproduzione, avanzamento, notifiche nuovi episodi e pulsante **"Apri video in Spotify"** al secondo esatto.
 - **Schede da condividere e crediti:** Condividi citazioni dei testi come immagine; consulta produttori, autori, etichetta, ISRC e info Wikipedia.
 

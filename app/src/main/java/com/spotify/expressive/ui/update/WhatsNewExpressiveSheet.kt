@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryAddCheck
 import androidx.compose.material.icons.rounded.Link
@@ -331,6 +333,8 @@ private fun featureIcon(key: String): ImageVector = when (key) {
     "devices" -> Icons.Rounded.Devices
     "link" -> Icons.Rounded.Link
     "backup" -> Icons.Rounded.Save
+    "history" -> Icons.Rounded.History
+    "import_export" -> Icons.Rounded.ImportExport
     "repeat" -> Icons.Rounded.Repeat
     "smart_mixes" -> Icons.Rounded.AutoAwesome
     "library_upgrade" -> Icons.Rounded.Folder

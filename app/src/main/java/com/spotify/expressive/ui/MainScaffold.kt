@@ -89,6 +89,7 @@ import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playerTexts
 import com.spotify.expressive.ui.i18n.settingsTexts
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -115,6 +116,8 @@ import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.NewReleasesRepository
 import com.spotify.expressive.domain.repository.PlaybackAlertAction
 import com.spotify.expressive.domain.repository.PlaylistIndexRepository
+import com.spotify.expressive.domain.repository.PlaylistVersionRepository
+import com.spotify.expressive.domain.repository.PlaylistOrderSaver
 import com.spotify.expressive.system.MusicAlarmConfig
 import com.spotify.expressive.system.MusicAlarmManager
 import com.spotify.expressive.system.PodcastEpisodeMonitor
@@ -133,10 +136,13 @@ import com.spotify.expressive.ui.library.AlbumDetailViewModel
 import com.spotify.expressive.ui.library.AlbumScreen
 import com.spotify.expressive.ui.library.ArtistDiscographyScreen
 import com.spotify.expressive.ui.library.ArtistDiscographyViewModel
+import com.spotify.expressive.ui.library.FolderPlaybackHost
+import com.spotify.expressive.ui.library.FolderPlaybackViewModel
 import com.spotify.expressive.ui.library.LibraryScreen
 import com.spotify.expressive.ui.library.LibraryViewModel
 import com.spotify.expressive.ui.library.PlaylistDetailScreen
 import com.spotify.expressive.ui.library.PlaylistDetailViewModel
+import com.spotify.expressive.ui.library.PlaylistOrderResultHost
 import com.spotify.expressive.ui.library.PlaylistSortOption
 import com.spotify.expressive.ui.library.PodcastShowScreen
 import com.spotify.expressive.ui.library.PodcastShowViewModel
@@ -154,6 +160,7 @@ import com.spotify.expressive.ui.navigation.DesignStudioRoute
 import com.spotify.expressive.ui.navigation.HomeRoute
 import com.spotify.expressive.ui.navigation.LibraryRoute
 import com.spotify.expressive.ui.navigation.PlaylistDetailRoute
+import com.spotify.expressive.ui.navigation.PlaylistImportRoute
 import com.spotify.expressive.ui.navigation.PodcastShowRoute
 import com.spotify.expressive.ui.navigation.ProfileDetailRoute
 import com.spotify.expressive.ui.navigation.SavedEpisodesRoute
@@ -165,6 +172,8 @@ import com.spotify.expressive.ui.navigation.TopLevelDestination
 import com.spotify.expressive.ui.player.MiniPlayerBar
 import com.spotify.expressive.ui.player.NowPlayingScreen
 import com.spotify.expressive.ui.player.PlayerViewModel
+import com.spotify.expressive.ui.player.SaveQueueHost
+import com.spotify.expressive.ui.player.SaveQueueViewModel
 import com.spotify.expressive.ui.player.rememberSleepTimerNotificationRequest
 import com.spotify.expressive.ui.search.SearchScreen
 import com.spotify.expressive.ui.search.SearchViewModel
@@ -183,6 +192,8 @@ import com.spotify.expressive.ui.song.SongPlaylistsSheet
 import com.spotify.expressive.ui.song.SongPlaylistsViewModel
 import com.spotify.expressive.ui.stats.StatsScreen
 import com.spotify.expressive.ui.stats.StatsViewModel
+import com.spotify.expressive.ui.transfer.PlaylistImportScreen
+import com.spotify.expressive.ui.transfer.rememberPlaylistImportViewModel
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
@@ -210,6 +221,8 @@ fun MainScaffold(
     lyricsTranslationManager: LyricsTranslationManager? = null,
     listeningHistoryRepository: ListeningHistoryRepository? = null,
     playlistIndexRepository: PlaylistIndexRepository? = null,
+    playlistVersionRepository: PlaylistVersionRepository? = null,
+    playlistOrderSaver: PlaylistOrderSaver? = null,
     musicAlarmManager: MusicAlarmManager? = null,
     podcastEpisodeMonitor: PodcastEpisodeMonitor? = null,
     backupRepository: BackupRepository? = null,
@@ -334,6 +347,12 @@ fun MainScaffold(
     val songPlaylistsViewModel: SongPlaylistsViewModel? = playlistIndexRepository?.let { index ->
         viewModel(factory = SongPlaylistsViewModel.factory(index))
     }
+    val folderPlaybackViewModel: FolderPlaybackViewModel = viewModel(
+        factory = FolderPlaybackViewModel.factory(libraryRepository, playerViewModel),
+    )
+    val saveQueueViewModel: SaveQueueViewModel = viewModel(factory = SaveQueueViewModel.factory(libraryRepository))
+    val saveQueue by saveQueueViewModel.uiState.collectAsStateWithLifecycle()
+    val playlistImportViewModel = rememberPlaylistImportViewModel(libraryRepository)
 
     /** Nichts darf eine geöffnete Seite verdecken. Ein geteilter Link kann jederzeit kommen, also auch über jedem Sheet. */
     val closeEverythingAbovePages: () -> Unit = {
@@ -348,16 +367,23 @@ fun MainScaffold(
         songNavigationViewModel.dismiss()
         songPlaylistsViewModel?.dismiss()
         sharedLinkViewModel.dismiss()
+        saveQueueViewModel.dismiss()
     }
 
     // App-Shortcuts & Podcast-Benachrichtigungs-Deep-Links ausführen
     val pendingAction by pendingLaunchActionFlow?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf<PendingAppLaunchAction?>(null) }
+    var shortcutJob by remember { mutableStateOf<Job?>(null) }
+    // Das Abholen leert pendingAction und bricht damit den Effekt ab. Was erst lädt, braucht deshalb einen eigenen Ablauf.
+    val playFromShortcut: (suspend () -> Unit) -> Unit = { play ->
+        shortcutJob?.cancel()
+        shortcutJob = scope.launch { play() }
+    }
     LaunchedEffect(pendingAction) {
         if (pendingAction == null) return@LaunchedEffect
         val action = onConsumeLaunchAction() ?: return@LaunchedEffect
         when (action) {
-            PendingAppLaunchAction.ShuffleLikedSongs -> {
+            PendingAppLaunchAction.ShuffleLikedSongs -> playFromShortcut {
                 val liked = libraryRepository.likedTracks(offset = 0, limit = 50).getOrNull()?.items.orEmpty()
                 if (liked.isNotEmpty()) {
                     playerViewModel.playTracks(liked, startIndex = liked.indices.random(), shuffle = true)
@@ -371,21 +397,18 @@ fun MainScaffold(
                     )
                 }
             }
-            PendingAppLaunchAction.PlayLastPlaylist -> {
-                val lastId = settingsRepository.playlistLastPlayedTimestamps.value
-                    .maxByOrNull { it.value }?.key
-                if (!lastId.isNullOrBlank()) {
-                    val pl = libraryRepository.playlist(lastId).getOrNull()
-                    if (pl != null) {
-                        playerViewModel.playContext(contextUri = pl.uri)
-                        snackbarHostState.showSnackbar(currentAppStrings.playerTexts.playingName.fill("name" to pl.name))
-                    }
+            PendingAppLaunchAction.PlayLastPlaylist -> playFromShortcut {
+                val lastId = settingsRepository.lastPlayedPlaylistId()
+                val playlist = if (lastId != null) {
+                    // Zum Abspielen genügt die ID, der Name ist nur für den Hinweis nötig
+                    playerViewModel.playContext(contextUri = "spotify:playlist:$lastId")
+                    libraryRepository.playlist(lastId).getOrNull()
                 } else {
-                    val first = libraryRepository.playlists(offset = 0, limit = 1).getOrNull()?.items?.firstOrNull()
-                    if (first != null) {
-                        playerViewModel.playContext(contextUri = first.uri)
-                        snackbarHostState.showSnackbar(currentAppStrings.playerTexts.playingName.fill("name" to first.name))
-                    }
+                    libraryRepository.playlists(offset = 0, limit = 1).getOrNull()?.items?.firstOrNull()
+                        ?.also { playerViewModel.playContext(contextUri = it.uri) }
+                }
+                if (playlist != null) {
+                    snackbarHostState.showSnackbar(currentAppStrings.playerTexts.playingName.fill("name" to playlist.name))
                 }
             }
             is PendingAppLaunchAction.OpenPodcastEpisode -> {
@@ -465,6 +488,7 @@ fun MainScaffold(
     }
 
     val hasAnyModalOpen = showQueueSheet ||
+        saveQueue.isOpen ||
         showEqualizerSheet ||
         showMusicAlarmSheet ||
         showBackupSheet ||
@@ -644,6 +668,7 @@ fun MainScaffold(
     } else {
         if (playerState.hasTrack) 150.dp else 72.dp
     }
+    var selectionBarHeight by remember { mutableStateOf(0.dp) }
 
     val playEpisodeAndRecord: (com.spotify.expressive.domain.model.PodcastEpisode) -> Unit = { episode ->
         settingsRepository.recordPodcastProgress(
@@ -752,6 +777,7 @@ fun MainScaffold(
                         navController.popBackStack<ArtistDiscographyRoute>(inclusive = true)
                         navController.popBackStack<PodcastShowRoute>(inclusive = true)
                         navController.popBackStack<SavedEpisodesRoute>(inclusive = true)
+                        navController.popBackStack<PlaylistImportRoute>(inclusive = true)
                         navController.navigate(destination.route) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = false
@@ -1092,6 +1118,7 @@ fun MainScaffold(
                         ),
                     )
                     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+                    val folderPlayback by folderPlaybackViewModel.uiState.collectAsStateWithLifecycle()
                     var tabletPlaylistId by rememberSaveable { mutableStateOf(PlaylistDetailRoute.LIKED_SONGS_ID) }
                     var tabletPlaylistName by rememberSaveable { mutableStateOf(currentAppStrings.likedSongs) }
                     var tabletPlaylistCover by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1199,6 +1226,7 @@ fun MainScaffold(
                             },
                             onClearCreatePlaylistError = libraryViewModel::clearCreatePlaylistError,
                             onReAuthenticate = onReAuthenticate,
+                            onImportPlaylist = { navController.navigate(PlaylistImportRoute) { launchSingleTop = true } },
                             onToggleViewMode = libraryViewModel::toggleViewMode,
                             onSearchQueryChange = libraryViewModel::setSearchQuery,
                             onTogglePinPlaylist = libraryViewModel::togglePinPlaylist,
@@ -1219,6 +1247,8 @@ fun MainScaffold(
                                 )
                             },
                             onPlayAlbum = { album -> playerViewModel.playContext(contextUri = album.uri) },
+                            folderPlayback = folderPlayback,
+                            onPlayFolder = folderPlaybackViewModel::toggle,
                             modifier = paneMod,
                         )
                     }
@@ -1242,6 +1272,7 @@ fun MainScaffold(
                                     playerViewModel = playerViewModel,
                                     playerState = playerState,
                                     bottomContentPadding = bottomOverlayClearance,
+                                    onSelectionBarHeightChange = { selectionBarHeight = it },
                                     context = context,
                                     scope = scope,
                                     snackbarHostState = snackbarHostState,
@@ -1256,6 +1287,8 @@ fun MainScaffold(
                                     onReAuthenticate = onReAuthenticate,
                                     listeningHistoryRepository = listeningHistoryRepository,
                                     playlistIndexRepository = playlistIndexRepository,
+                                    playlistVersionRepository = playlistVersionRepository,
+                                    playlistOrderSaver = playlistOrderSaver,
                                 )
                             }
                         }
@@ -1648,6 +1681,7 @@ fun MainScaffold(
                         playerViewModel = playerViewModel,
                         playerState = playerState,
                         bottomContentPadding = bottomOverlayClearance,
+                        onSelectionBarHeightChange = { selectionBarHeight = it },
                         context = context,
                         scope = scope,
                         snackbarHostState = snackbarHostState,
@@ -1658,6 +1692,8 @@ fun MainScaffold(
                         onReAuthenticate = onReAuthenticate,
                         listeningHistoryRepository = listeningHistoryRepository,
                         playlistIndexRepository = playlistIndexRepository,
+                        playlistVersionRepository = playlistVersionRepository,
+                        playlistOrderSaver = playlistOrderSaver,
                     )
                 }
 
@@ -1721,6 +1757,27 @@ fun MainScaffold(
                         },
                         onSeekToMs = playerViewModel::seekToMs,
                         onRetry = savedEpisodesViewModel::load,
+                    )
+                }
+
+                composable<PlaylistImportRoute> {
+                    PlaylistImportScreen(
+                        viewModel = playlistImportViewModel,
+                        bottomContentPadding = bottomOverlayClearance,
+                        onBack = { navController.popBackStack() },
+                        onImported = { playlist, message ->
+                            navController.navigate(
+                                PlaylistDetailRoute(
+                                    playlistId = playlist.id,
+                                    initialName = playlist.name,
+                                    initialCoverUrl = playlist.imageUrl,
+                                ),
+                            ) {
+                                popUpTo<PlaylistImportRoute> { inclusive = true }
+                            }
+                            scope.launch { snackbarHostState.showSnackbar(message) }
+                        },
+                        onReAuthenticate = onReAuthenticate,
                     )
                 }
             }
@@ -1829,6 +1886,7 @@ fun MainScaffold(
                         navController.popBackStack<ArtistDiscographyRoute>(inclusive = true)
                         navController.popBackStack<PodcastShowRoute>(inclusive = true)
                         navController.popBackStack<SavedEpisodesRoute>(inclusive = true)
+                        navController.popBackStack<PlaylistImportRoute>(inclusive = true)
                         navController.navigate(destination.route) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = false
@@ -1979,6 +2037,30 @@ fun MainScaffold(
         updateState = updateState,
         updateManager = updateManager,
         playlistIndexRepository = playlistIndexRepository,
+        onSaveQueue = saveQueueViewModel::open,
+    )
+
+    SaveQueueHost(
+        uiState = saveQueue,
+        viewModel = saveQueueViewModel,
+        onSaved = { playlist, message ->
+            // Sonst läge die Meldung hinter dem Sheet
+            showQueueSheet = false
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = currentAppStrings.settingsTexts.open,
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    closeEverythingAbovePages()
+                    if (!navController.isShowing<PlaylistDetailRoute> { it.playlistId == playlist.id }) {
+                        navController.navigate(PlaylistDetailRoute(playlist.id, playlist.name, playlist.imageUrl))
+                    }
+                }
+            }
+        },
     )
 
     if (songPlaylistsViewModel != null && songPlaylists?.track != null) {
@@ -2010,6 +2092,16 @@ fun MainScaffold(
             onDismiss = songPlaylistsViewModel::dismiss,
         )
     }
+
+    FolderPlaybackHost(
+        viewModel = folderPlaybackViewModel,
+        onMessage = { message ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            }
+        },
+    )
 
     SongNavigationHost(
         uiState = songNavigation,
@@ -2084,9 +2176,16 @@ fun MainScaffold(
         )
     }
 
+    playlistOrderSaver?.let { PlaylistOrderResultHost(it, snackbarHostState) }
+
     ExpressiveSnackbarHost(
         hostState = snackbarHostState,
-        bottomPadding = if (isNowPlayingExpanded) 20.dp else snackbarBottomPadding,
+        bottomPadding = when {
+            isNowPlayingExpanded -> 20.dp
+            // Über der Leiste für die Mehrfachauswahl, sonst landet jeder Tipper auf deren Knöpfe in der Meldung
+            selectionBarHeight > 0.dp -> bottomOverlayClearance + 18.dp + selectionBarHeight
+            else -> snackbarBottomPadding
+        },
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding(),

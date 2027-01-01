@@ -163,6 +163,7 @@ fun LibraryScreen(
     onCreatePlaylist: (name: String, description: String, isPublic: Boolean, onDone: () -> Unit) -> Unit = { _, _, _, _ -> },
     onClearCreatePlaylistError: () -> Unit = {},
     onReAuthenticate: (() -> Unit)? = null,
+    onImportPlaylist: (() -> Unit)? = null,
     onToggleViewMode: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onTogglePinPlaylist: (String) -> Unit = {},
@@ -174,6 +175,8 @@ fun LibraryScreen(
     onTogglePlaylistInFolder: (folderId: String, playlistId: String) -> Unit = { _, _ -> },
     onOpenAlbum: (Album) -> Unit = {},
     onPlayAlbum: (Album) -> Unit = {},
+    folderPlayback: FolderPlaybackUiState = FolderPlaybackUiState(),
+    onPlayFolder: (folder: LibraryFolder, playlists: List<Playlist>, shuffle: Boolean) -> Unit = { _, _, _ -> },
     selectedDetailId: String? = null,
     gridColumns: Int = 2,
     modifier: Modifier = Modifier,
@@ -243,6 +246,10 @@ fun LibraryScreen(
         val filtered = uiState.playlists.filter { it.id in allowedIds }
         val (pinned, regular) = filtered.partition { it.id in pinnedIndexMap }
         pinned.sortedBy { pinnedIndexMap[it.id] ?: Int.MAX_VALUE } to regular
+    }
+    val playFolder: (LibraryFolder, Boolean) -> Unit = { folder, shuffle ->
+        val members = LibraryOrganizationHelper.folderPlaylists(folder, uiState.playlists, uiState.pinnedPlaylistIds)
+        onPlayFolder(folder, members, shuffle)
     }
     val pinnedPlaylists = orderedPlaylistsFromState.first
     val regularPlaylists = orderedPlaylistsFromState.second
@@ -811,7 +818,7 @@ fun LibraryScreen(
                                 }
                             }
 
-                            // Aktiver Ordner-Kopf (Playlists verwalten, Umbenennen, Löschen)
+                            // Aktiver Ordner-Kopf (Abspielen, Mischen, Playlists verwalten, Umbenennen, Löschen)
                             if (activeFolder != null) {
                                 item(key = "active_folder_toolbar", contentType = "folder_toolbar") {
                                     Surface(
@@ -819,47 +826,57 @@ fun LibraryScreen(
                                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            FilledTonalButton(
-                                                onClick = { folderToManage = activeFolder },
-                                                shape = RoundedCornerShape(50),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                                Spacer(Modifier.width(4.dp))
-                                                Text(strings.playlists, style = MaterialTheme.typography.labelMediumEmphasized)
-                                            }
-                                            IconButton(
-                                                onClick = { folderToRename = activeFolder },
-                                                modifier = Modifier.size(36.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Edit,
-                                                    contentDescription = strings.renameFolder,
-                                                    modifier = Modifier.size(18.dp),
+                                        Column {
+                                            if (uiState.originalPlaylists.any { it.id in activeFolder.playlistIds }) {
+                                                FolderPlayButtons(
+                                                    folderId = activeFolder.id,
+                                                    playback = folderPlayback,
+                                                    onPlay = { shuffle -> playFolder(activeFolder, shuffle) },
+                                                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
                                                 )
                                             }
-                                            Spacer(Modifier.weight(1f))
-                                            IconButton(
-                                                onClick = { folderToDelete = activeFolder },
-                                                modifier = Modifier.size(36.dp),
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Delete,
-                                                    contentDescription = strings.deleteFolder,
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
+                                                FilledTonalButton(
+                                                    onClick = { folderToManage = activeFolder },
+                                                    shape = RoundedCornerShape(50),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(strings.playlists, style = MaterialTheme.typography.labelMediumEmphasized)
+                                                }
+                                                IconButton(
+                                                    onClick = { folderToRename = activeFolder },
+                                                    modifier = Modifier.size(36.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Edit,
+                                                        contentDescription = strings.renameFolder,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                                Spacer(Modifier.weight(1f))
+                                                IconButton(
+                                                    onClick = { folderToDelete = activeFolder },
+                                                    modifier = Modifier.size(36.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Delete,
+                                                        contentDescription = strings.deleteFolder,
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -886,6 +903,8 @@ fun LibraryScreen(
                                                 LibraryFolderGridCard(
                                                     folder = folder,
                                                     memberPlaylists = memberPlaylists,
+                                                    playback = folderPlayback,
+                                                    onPlay = { shuffle -> playFolder(folder, shuffle) },
                                                     onOpen = { onOpenFolder(folder.id) },
                                                     onRename = { folderToRename = folder },
                                                     onManage = { folderToManage = folder },
@@ -910,6 +929,8 @@ fun LibraryScreen(
                                         LibraryFolderRowCard(
                                             folder = folder,
                                             memberPlaylists = memberPlaylists,
+                                            playback = folderPlayback,
+                                            onPlay = { shuffle -> playFolder(folder, shuffle) },
                                             onOpen = { onOpenFolder(folder.id) },
                                             onRename = { folderToRename = folder },
                                             onManage = { folderToManage = folder },
@@ -1261,6 +1282,13 @@ fun LibraryScreen(
                     showCreatePlaylistSheet = false
                     onClearCreatePlaylistError()
                     reAuth()
+                }
+            },
+            onImport = onImportPlaylist?.let { openImport ->
+                {
+                    showCreatePlaylistSheet = false
+                    onClearCreatePlaylistError()
+                    openImport()
                 }
             },
         )
@@ -1709,6 +1737,8 @@ private fun FolderCoverCollage(
 private fun LibraryFolderRowCard(
     folder: LibraryFolder,
     memberPlaylists: List<Playlist>,
+    playback: FolderPlaybackUiState,
+    onPlay: (shuffle: Boolean) -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onManage: () -> Unit,
@@ -1752,15 +1782,22 @@ private fun LibraryFolderRowCard(
             }
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = LocalAppStrings.current.playlistTexts.folderOptions,
-                    )
+                    FolderOptionsIcon(isLoading = playback.isLoading(folder.id), size = 24.dp)
                 }
                 ExpressiveDropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
+                    if (memberPlaylists.isNotEmpty()) {
+                        FolderPlayMenuItems(
+                            folderId = folder.id,
+                            playback = playback,
+                            onPlay = { shuffle ->
+                                menuExpanded = false
+                                onPlay(shuffle)
+                            },
+                        )
+                    }
                     ExpressiveMenuItem(
                         text = LocalAppStrings.current.managePlaylists,
                         icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
@@ -1796,13 +1833,14 @@ private fun LibraryFolderRowCard(
 private fun LibraryFolderGridCard(
     folder: LibraryFolder,
     memberPlaylists: List<Playlist>,
+    playback: FolderPlaybackUiState,
+    onPlay: (shuffle: Boolean) -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onManage: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val texts = LocalAppStrings.current.playlistTexts
     val haptics = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -1836,16 +1874,22 @@ private fun LibraryFolderGridCard(
                         onClick = { menuExpanded = true },
                         modifier = Modifier.size(28.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = texts.folderOptions,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        FolderOptionsIcon(isLoading = playback.isLoading(folder.id), size = 16.dp)
                     }
                     ExpressiveDropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
+                        if (memberPlaylists.isNotEmpty()) {
+                            FolderPlayMenuItems(
+                                folderId = folder.id,
+                                playback = playback,
+                                onPlay = { shuffle ->
+                                    menuExpanded = false
+                                    onPlay(shuffle)
+                                },
+                            )
+                        }
                         ExpressiveMenuItem(
                             text = LocalAppStrings.current.managePlaylists,
                             icon = Icons.AutoMirrored.Rounded.PlaylistAdd,

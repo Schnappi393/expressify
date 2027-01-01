@@ -5,9 +5,12 @@ import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.AlbumDetail
 import com.spotify.expressive.domain.model.FollowedProfile
 import com.spotify.expressive.domain.model.Page
+import com.spotify.expressive.domain.model.PlayabilityCheck
 import com.spotify.expressive.domain.model.PlaybackDevice
 import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.model.Playlist
+import com.spotify.expressive.domain.model.PlaylistArrangement
+import com.spotify.expressive.domain.model.PlaylistOrderPlan
 import com.spotify.expressive.domain.model.PodcastEpisode
 import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.ProfileDetail
@@ -21,6 +24,7 @@ import com.spotify.expressive.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** Authentifizierungszustand der App. */
 sealed interface AuthState {
@@ -50,6 +54,15 @@ interface AuthRepository {
 interface HasUserMessage
 
 class UserMessageException(message: String) : IllegalStateException(message), HasUserMessage
+
+/** Die Playlist sieht bei Spotify anders aus als in der App: Plätze aus der Anzeige gelten nicht mehr. */
+class PlaylistChangedException(message: String) : IllegalStateException(message), HasUserMessage
+
+/**
+ * Das Ersetzen blieb auf halbem Weg stehen, der alte Song ist noch da.
+ * @param isInserted ob der neue Song sicher schon in der Liste steht; sonst kam auf das Einfügen keine Antwort.
+ */
+class ReplaceUnfinishedException(val isInserted: Boolean, cause: Throwable) : Exception(cause)
 
 /** Signalisiert, dass Spotify die Track-Vorschau einer Playlist im Dev-Mode einschränkt (HTTP 403/404). */
 class PlaylistRestrictedException(
@@ -85,6 +98,9 @@ interface LibraryRepository {
         forceRefresh: Boolean = false,
     ): Result<Page<Track>>
     suspend fun search(query: String): Result<SearchResults>
+
+    /** Sucht nur Songs, höchstens zehn auf einmal. [query] versteht auch Spotifys Feldfilter wie `track:"…" artist:"…"`. */
+    suspend fun searchTracks(query: String, limit: Int = 10): Result<List<Track>>
     suspend fun isLiked(trackIds: List<String>): Result<List<Boolean>>
 
     /** Wie [isLiked], aber `null`, wenn es gerade nicht zu erfahren ist (dort dann `false`). */
@@ -207,6 +223,31 @@ interface LibraryRepository {
         occurrences: List<com.spotify.expressive.data.repository.DuplicateTrackOccurrence>,
         snapshotId: String? = null,
     ): Result<String?>
+
+    /** Alle Plätze einer Playlist in Spotifys Zählung, frisch geladen. Fehlt auch nur eine Seite, schlägt die Abfrage fehl. */
+    suspend fun playlistArrangement(playlistId: String): Result<PlaylistArrangement>
+
+    /**
+     * Ordnet eine Playlist Schritt für Schritt nach [plan]; bis dahin sind andere Änderungen an ihr gesperrt.
+     * Nach einem Fehler oder Abbruch ist nur ein Teil sortiert, es fehlt nie ein Song. Erst am Ende folgt je eine
+     * Meldung in [arrangedPlaylists] und [playlistChanges].
+     */
+    suspend fun savePlaylistOrder(plan: PlaylistOrderPlan, onStep: (done: Int, total: Int) -> Unit): Result<Unit>
+
+    /** IDs von Playlists nach [savePlaylistOrder] mit der neuen Anordnung; `null`, wenn nur ein Teil sortiert ist. */
+    val arrangedPlaylists: Flow<Pair<String, PlaylistArrangement?>> get() = emptyFlow()
+
+    /**
+     * Prüft, welche Songs Spotify nicht mehr abspielt; ohne [playlistId] in den Lieblingssongs.
+     * Jede Meldung enthält alle bisherigen Treffer, Abbrechen beendet die Prüfung.
+     */
+    fun checkPlayability(playlistId: String?): Flow<PlayabilityCheck>
+
+    /**
+     * Setzt [replacement] an jede Stelle des Songs [uri] und entfernt diesen erst danach, damit nie etwas fehlt;
+     * ohne [playlistId] in den Lieblingssongs.
+     */
+    suspend fun replaceTrack(playlistId: String?, uri: String, replacement: Track): Result<Unit>
 
     /** Erstellt eine eigenständige Kopie einer Playlist mit allen übergebenen Tracks. */
     suspend fun duplicatePlaylist(

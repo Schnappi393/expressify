@@ -20,6 +20,7 @@ class BackupCatalogTest {
         "listening_history_v1.json" to "gesichert als „history“",
         "spotify_auth" to "ausgelassen: Anmeldedaten, Tokens und Client-ID",
         "diagnostics" to "ausgelassen: Diagnoseprotokolle",
+        "playlist_versions" to "ausgelassen: frühere Playlist-Stände gehören zum Konto und wären mit mehreren MB zu groß für die Sicherungsdatei",
         "playback_source" to "ausgelassen: Gerätekennungen und laufende Wiedergabe",
         "last_song" to "ausgelassen: zuletzt gespielter Song",
         "album_colors" to "ausgelassen: Zwischenspeicher",

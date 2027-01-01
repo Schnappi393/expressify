@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -18,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,20 +36,31 @@ import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaylistIndexRepository
+import com.spotify.expressive.domain.repository.PlaylistVersionRepository
+import com.spotify.expressive.domain.repository.PlaylistOrderSaver
 import com.spotify.expressive.ui.components.ShareCardGenerator
 import com.spotify.expressive.ui.components.formatTotalDurationGerman
+import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playerTexts
+import com.spotify.expressive.ui.i18n.playlistTransferTexts
+import com.spotify.expressive.ui.i18n.playlistVersionTexts
 import com.spotify.expressive.ui.library.PlaylistDetailScreen
 import com.spotify.expressive.ui.library.PlaylistDetailViewModel
+import com.spotify.expressive.ui.library.PlaylistMenuEntry
 import com.spotify.expressive.ui.library.PlaylistSortOption
+import com.spotify.expressive.ui.library.PlaylistVersionsSheet
+import com.spotify.expressive.ui.library.rememberWithoutPlaylistFilter
+import com.spotify.expressive.ui.library.playlistCare
 import com.spotify.expressive.ui.navigation.PlaylistDetailRoute
 import com.spotify.expressive.ui.player.PlayerViewModel
 import com.spotify.expressive.ui.settings.DesignStudioScreen
 import com.spotify.expressive.ui.settings.SettingsCategory
 import com.spotify.expressive.ui.settings.SettingsCategoryScreen
 import com.spotify.expressive.ui.settings.SettingsScreen
+import com.spotify.expressive.ui.transfer.ExportSource
+import com.spotify.expressive.ui.transfer.PlaylistExportSheet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -72,6 +87,9 @@ internal fun PlaylistDetailRouteContent(
     onReAuthenticate: () -> Unit,
     listeningHistoryRepository: ListeningHistoryRepository? = null,
     playlistIndexRepository: PlaylistIndexRepository? = null,
+    playlistVersionRepository: PlaylistVersionRepository? = null,
+    playlistOrderSaver: PlaylistOrderSaver? = null,
+    onSelectionBarHeightChange: (Dp) -> Unit = {},
 ) {
     val detailViewModel: PlaylistDetailViewModel = viewModel(
         key = "playlist_detail_${route.playlistId}",
@@ -80,9 +98,23 @@ internal fun PlaylistDetailRouteContent(
             libraryRepository = libraryRepository,
             settingsRepository = settingsRepository,
             listeningHistoryRepository = listeningHistoryRepository,
+            playlistVersionRepository = playlistVersionRepository,
         ),
     )
     val detailState by detailViewModel.uiState.collectAsStateWithLifecycle()
+
+    val strings = LocalAppStrings.current
+    // Fremde Playlists nicht: Spotifys Regeln erlauben nur die Mitnahme der eigenen
+    val canExport = detailState.isLikedSongs || detailState.isOwnPlaylist
+    var isExportOpen by rememberSaveable(route.playlistId) { mutableStateOf(false) }
+    if (isExportOpen) {
+        PlaylistExportSheet(
+            source = ExportSource(route.playlistId, detailState.isLikedSongs),
+            playlistName = detailState.title,
+            libraryRepository = libraryRepository,
+            onDismiss = { isExportOpen = false },
+        )
+    }
 
     val triggerRemoveTrackWithUndo: (Track) -> Unit = { track ->
         val isLikedCollection = detailState.isLikedSongs
@@ -106,7 +138,9 @@ internal fun PlaylistDetailRouteContent(
                     )
                     autoDismissJob.cancel()
                     if (result == SnackbarResult.ActionPerformed) {
-                        detailViewModel.undoRemoveTrack(removedTrack, originalIndex)
+                        detailViewModel.undoRemoveTrack(removedTrack, originalIndex) { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        }
                     }
                 }
             },
@@ -124,12 +158,51 @@ internal fun PlaylistDetailRouteContent(
         }
     }
 
+    var showVersions by rememberSaveable(route.playlistId) { mutableStateOf(false) }
+    val canShowVersions = playlistVersionRepository != null && detailState.canModifyPlaylist && !detailState.isLikedSongs
+    val versionsEntry = remember(route.playlistId, strings) {
+        PlaylistMenuEntry(strings.playlistVersionTexts.title, Icons.Rounded.History) { showVersions = true }
+    }
+    val exportEntry = remember(route.playlistId, strings) {
+        PlaylistMenuEntry(strings.playlistTransferTexts.export, Icons.Filled.Upload) { isExportOpen = true }
+    }
+    val withoutPlaylist = if (route.isLikedSongs && playlistIndexRepository != null) {
+        rememberWithoutPlaylistFilter(detailViewModel, detailState, libraryRepository, playlistIndexRepository)
+    } else {
+        null
+    }
+    val care = playlistCare(
+        detailState = detailState,
+        detailViewModel = detailViewModel,
+        libraryRepository = libraryRepository,
+        orderSaver = playlistOrderSaver,
+        scope = scope,
+        snackbarHostState = snackbarHostState,
+        onOpenPlaylist = { onNavigatePlaylist(PlaylistDetailRoute(it.id, it.name, it.imageUrl)) },
+    )
+    val isLocked = care.progress != null
+    val pageState = withoutPlaylist?.shownState ?: detailState
+
     PlaylistDetailScreen(
-        uiState = detailState,
+        uiState = remember(pageState, isLocked) {
+            if (isLocked) pageState.copy(canModifyPlaylist = false) else pageState
+        },
         currentPlayingTrackUri = playerState.trackUri,
         bottomContentPadding = bottomContentPadding,
+        onSelectionBarHeightChange = onSelectionBarHeightChange,
         showBackButton = showBackButton,
         playlistIndex = playlistIndexRepository,
+        // Gleiche Einträge behalten dieselbe Liste, sonst baut sich die ganze Seite bei jeder Änderung am Player neu auf
+        extraMenuEntries = buildList {
+            withoutPlaylist?.menuEntry?.let(::add)
+            addAll(care.menuEntries)
+            if (canShowVersions && !isLocked) add(versionsEntry)
+            if (canExport) add(exportEntry)
+        }.let { remember(it) { it } },
+        listNotice = withoutPlaylist?.notice,
+        bottomNotice = care.progress,
+        isLocked = isLocked,
+        onSelectedTracksAdded = withoutPlaylist?.onTracksAdded,
         onBack = onBack,
         onPlayAll = { shuffle, visibleTracks ->
             val contextUri = detailState.contextUri
@@ -191,7 +264,10 @@ internal fun PlaylistDetailRouteContent(
         },
         onSortOptionChange = detailViewModel::setSortOption,
         onRetry = detailViewModel::load,
-        onRefresh = detailViewModel::refresh,
+        onRefresh = {
+            detailViewModel.refresh()
+            withoutPlaylist?.onRefresh?.invoke()
+        },
         onAddToPlaylist = onAddToPlaylist,
         onAddToQueue = { track -> playerViewModel.addToQueue(track.uri, track.name, track) },
         onToggleInLibrary = {
@@ -261,7 +337,9 @@ internal fun PlaylistDetailRouteContent(
                         )
                         autoDismissJob.cancel()
                         if (result == SnackbarResult.ActionPerformed) {
-                            detailViewModel.undoRemoveTracks(removedEntries)
+                            detailViewModel.undoRemoveTracks(removedEntries) { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            }
                         }
                     }
                 },
@@ -342,6 +420,31 @@ internal fun PlaylistDetailRouteContent(
             triggerRemoveTrackWithUndo(track)
         },
     )
+
+    if (showVersions && playlistVersionRepository != null) {
+        PlaylistVersionsSheet(
+            detailState = detailState,
+            repository = playlistVersionRepository,
+            onReload = detailViewModel::refresh,
+            onFinished = { outcome ->
+                showVersions = false
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        message = outcome.message,
+                        duration = if (outcome.isPartial) SnackbarDuration.Long else SnackbarDuration.Short,
+                    )
+                }
+                val created = outcome.createdPlaylist
+                if (created != null) {
+                    onNavigatePlaylist(PlaylistDetailRoute(created.id, created.name, created.imageUrl))
+                } else {
+                    detailViewModel.refresh()
+                }
+            },
+            onDismiss = { showVersions = false },
+        )
+    }
 }
 
 /**

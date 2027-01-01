@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#features)
-[![Release](https://img.shields.io/badge/Version-v1.11.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.11.0)
+[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-set-up-your-own-free-spotify-client-id)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -68,6 +68,7 @@
 - **Playlist Power Tools:** Create playlists, edit name/description/cover (Android Photo Picker), drag & drop reordering, multi-select, duplicate removal, and duplicate/merge playlists.
 - **Sorting & Organization:** Sort by Most Played, Recently Played, name, track count, or owner; grid/list view, pinned playlists, local folders, quick search, and full pagination (1,000+ songs).
 - **Smart Mixes & Stats:** Local mixes (Forgotten Favorites, Decades, Artists), Top 50 stats, Audio DNA, and weekly recap with a 7-day chart & listening-hours heatmap.
+- **Restore, Import & Design:** Save a sorted order in Spotify, find songs that no longer play, bring back earlier playlist versions, import playlists from text/CSV and export them, play whole folders, save the queue as a playlist, and design your own covers.
 - **Podcasts:** Chapters, playback speed, episode progress, new-episode notifications, and a timestamped **"Open video in Spotify"** button.
 - **Shareable Image Cards & Song Credits:** Share lyrics quotes as styled cards; view producers, songwriters, label, ISRC, and Wikipedia info right inside the player.
 

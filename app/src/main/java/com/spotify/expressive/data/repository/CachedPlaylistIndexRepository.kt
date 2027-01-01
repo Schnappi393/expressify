@@ -7,6 +7,7 @@ import com.spotify.expressive.domain.model.songId
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaylistIndexRepository
 import com.spotify.expressive.domain.repository.PlaylistMatch
+import com.spotify.expressive.domain.repository.PlaylistScan
 import com.spotify.expressive.domain.repository.PlaylistTrackChangeEvent
 import com.spotify.expressive.domain.repository.SongPlaylistSearch
 import com.spotify.expressive.domain.repository.UserMessageException
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -107,52 +109,102 @@ class CachedPlaylistIndexRepository(
         }
         val list = editablePlaylists()
         val playlists = list.playlists
-        var error = list.error
         val matchingIds = HashSet<String>()
+        val check = checkContents(
+            playlists = playlists,
+            onContents = { playlist, contents -> if (contents.reasonFor(track) != null) matchingIds += playlist.id },
+            onProgress = { checkedCount ->
+                state = state.copy(
+                    matches = playlists.filter { it.id in matchingIds },
+                    checkedCount = checkedCount,
+                    totalCount = playlists.size,
+                    isLiked = if (liked.isCompleted) liked.await() else null,
+                )
+                send(state)
+            },
+        )
+
+        send(
+            state.copy(
+                isLiked = liked.await(),
+                isFinished = true,
+                uncheckedCount = playlists.size - check.checkedCount + list.missingCount,
+                error = check.error ?: list.error,
+            ),
+        )
+    }.flowOn(Dispatchers.Default)
+
+    override fun scanAllPlaylists(): Flow<PlaylistScan> = channelFlow {
+        send(PlaylistScan())
+        val list = editablePlaylists()
+        val total = list.playlists.size
+        if (list.error != null) {
+            // Ohne verlässliche Liste bliebe offen, welche Playlists fehlen
+            send(PlaylistScan(totalCount = total, isFinished = true, uncheckedCount = total, error = list.error))
+            return@channelFlow
+        }
+        val uris = HashSet<String>()
+        val recordings = HashSet<String>()
+        var partialCount = 0
+        val check = checkContents(
+            playlists = list.playlists,
+            onContents = { _, contents ->
+                uris += contents.uris
+                recordings += contents.recordings
+                if (contents.isPartial) partialCount++
+            },
+            onProgress = { checkedCount -> send(PlaylistScan(checkedCount = checkedCount, totalCount = total)) },
+        )
+        send(
+            PlaylistScan(
+                checkedCount = check.checkedCount,
+                totalCount = total,
+                isFinished = true,
+                songs = if (check.wasStopped) null else PlacedSongs(uris, recordings - ""),
+                uncheckedCount = total - check.checkedCount + partialCount + list.missingCount,
+                error = check.error,
+            ),
+        )
+    }.flowOn(Dispatchers.Default)
+
+    /** @param wasStopped nach einem Abbruch wurden nicht mehr alle Playlists angefragt. */
+    private class ContentCheck(val checkedCount: Int, val error: Throwable?, val wasStopped: Boolean)
+
+    /** Nimmt zuerst alle bekannten Inhalte und lädt dann den Rest in kleinen Bündeln. */
+    private suspend fun checkContents(
+        playlists: List<Playlist>,
+        onContents: (Playlist, PlaylistContents) -> Unit,
+        onProgress: suspend (checkedCount: Int) -> Unit,
+    ): ContentCheck = coroutineScope {
         val checkedIds = HashSet<String>()
 
         fun addResult(playlist: Playlist, contents: PlaylistContents) {
             checkedIds += playlist.id
-            if (contents.reasonFor(track) != null) matchingIds += playlist.id
-        }
-
-        suspend fun report() {
-            state = state.copy(
-                matches = playlists.filter { it.id in matchingIds },
-                checkedCount = checkedIds.size,
-                totalCount = playlists.size,
-                isLiked = if (liked.isCompleted) liked.await() else null,
-            )
-            send(state)
+            onContents(playlist, contents)
         }
 
         withContext(confinement) {
             playlists.forEach { playlist -> known(playlist)?.let { addResult(playlist, it) } }
         }
-        report()
+        onProgress(checkedIds.size)
 
+        var error: Throwable? = null
         for (batch in playlists.filter { it.id !in checkedIds }.chunked(PARALLEL_LOADS)) {
             val failures = batch
                 .map { playlist -> playlist to async { runCatchingUnlessCancelled { currentContents(playlist, searchPauseMs) } } }
                 .mapNotNull { (playlist, contents) ->
                     contents.await().onSuccess { addResult(playlist, it) }.exceptionOrNull()
                 }
-            report()
+            onProgress(checkedIds.size)
             error = failures.firstOrNull() ?: error
             // Ohne Netz oder nach einem Limit scheitern auch alle weiteren Abfragen
-            if (QuotaManager.isQuotaExceeded || failures.any { it is IOException }) break
+            if (QuotaManager.isQuotaExceeded || failures.any { it is IOException }) {
+                return@coroutineScope ContentCheck(checkedIds.size, error, wasStopped = checkedIds.size < playlists.size)
+            }
             delay(searchPauseMs)
         }
-
-        send(
-            state.copy(
-                isLiked = liked.await(),
-                isFinished = true,
-                uncheckedCount = playlists.size - checkedIds.size + list.missingCount,
-                error = error,
-            ),
-        )
-    }.flowOn(Dispatchers.Default)
+        ContentCheck(checkedIds.size, error, wasStopped = false)
+    }
 
     /** Nach dem Abmelden bleibt nichts vom bisherigen Konto zurück. */
     suspend fun clear() = withContext(confinement) {
@@ -221,6 +273,8 @@ class CachedPlaylistIndexRepository(
         val recordings = ArrayList<String>()
         val visitedOffsets = HashSet<Int>()
         var rawCount = 0
+        var loadedCount = 0
+        var total = 0
         var offset: Int? = 0
         while (offset != null && visitedOffsets.add(offset)) {
             if (QuotaManager.isQuotaExceeded) throw UserMessageException(currentAppStrings.errRateLimit)
@@ -233,6 +287,8 @@ class CachedPlaylistIndexRepository(
                 recordings += track.recordingKey().orEmpty()
             }
             rawCount += page.rawPageSize
+            loadedCount += maxOf(page.rawPageSize, page.items.size)
+            total = page.total
             offset = page.nextOffset
         }
         return PlaylistContents(
@@ -240,6 +296,7 @@ class CachedPlaylistIndexRepository(
             uris = uris,
             recordings = recordings,
             hiddenCount = (rawCount - uris.size).coerceAtLeast(0),
+            isPartial = loadedCount < total,
         )
     }
 

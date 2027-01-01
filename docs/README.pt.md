@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#recursos)
-[![Release](https://img.shields.io/badge/Version-v1.11.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.11.0)
+[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurar-seu-próprio-client-id-gratuito-do-spotify)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -68,6 +68,7 @@ O **Expressify** é um cliente nativo moderno para Android feito para a sua cont
 - **Ferramentas avançadas de playlists:** Criar playlists, editar nome/descrição/capa (Android Photo Picker), reordenar arrastando, seleção múltipla, remover duplicadas, duplicar e mesclar playlists.
 - **Organização:** Ordenar por mais ouvidas, recentes, nome, número de músicas ou criador; visualização em grade/lista, fixar playlists, pastas locais, busca rápida e paginação completa (1.000+ músicas).
 - **Smart Mixes e estatísticas:** Mixes locais (Favoritos esquecidos, Décadas, Artistas), Top 50, Audio DNA e resumo semanal com gráfico de 7 dias e mapa de calor por horário.
+- **Restaurar, importar e criar:** Salve a ordem no Spotify, encontre músicas que não tocam mais, recupere versões anteriores, importe playlists de texto/CSV e exporte-as, toque pastas inteiras, salve a fila como playlist e crie suas próprias capas.
 - **Podcasts:** Capítulos, velocidade de reprodução, progresso, notificações de novos episódios e botão **"Abrir vídeo no Spotify"** no segundo exato.
 - **Cartões de compartilhamento e créditos:** Compartilhe trechos de letras como imagem; veja produtores, compositores, gravadora, ISRC e dados da Wikipédia.
 

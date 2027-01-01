@@ -14,6 +14,7 @@ import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.PlaylistIndexRepository
 import com.spotify.expressive.domain.repository.PlaylistMatch
+import com.spotify.expressive.domain.repository.PlaylistScan
 import com.spotify.expressive.domain.repository.SongPlaylistSearch
 import com.spotify.expressive.ui.components.AddToPlaylistSheet
 import com.spotify.expressive.ui.i18n.currentAppStrings
@@ -104,6 +105,7 @@ class PlaylistCheckTest {
                 Result.failure(IOException("offline"))
             override suspend fun knownPlaylistsWith(track: Track, playlists: List<Playlist>): Set<String> = emptySet()
             override fun searchPlaylistsWith(track: Track): Flow<SongPlaylistSearch> = emptyFlow()
+            override fun scanAllPlaylists(): Flow<PlaylistScan> = emptyFlow()
         }
         app.showAddSheet(app.data.tracksOf(road.id).first(), uncheckable)
         app.tapText(road.name)

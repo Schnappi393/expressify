@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#features)
-[![Release](https://img.shields.io/badge/Version-v1.11.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.11.0)
+[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-eigene-kostenlose-spotify-client-id-einrichten)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -68,6 +68,7 @@
 - **Playlist-Profi-Tools:** Eigene Playlists erstellen, Name/Beschreibung/Cover (Android Photo Picker) bearbeiten, Songs per Drag & Drop sortieren, Mehrfachauswahl, Duplikate entfernen sowie Playlists duplizieren & zusammenführen.
 - **Sortieren & Organisieren:** Nach „Meist gehört“, „Zuletzt gehört“, Name, Song-Anzahl oder Ersteller sortieren; Raster-/Listenansicht, Anheften, lokale Ordner, Schnellsuche und vollständige Paginierung (auch bei 1.000+ Songs).
 - **Smart Mixes & Statistiken:** Lokale Mixe (Vergessene Lieblinge, Jahrzehnte, Künstler), Top-50-Statistiken, Audio-DNA und Wochenrückblick mit 7-Tage-Chart & Uhrzeiten-Heatmap.
+- **Wiederherstellen, Importieren & Gestalten:** Sortierung in Spotify speichern, nicht mehr abspielbare Songs finden, frühere Playlist-Stände zurückholen, Playlists aus Text/CSV importieren und exportieren, ganze Ordner abspielen, die Warteschlange als Playlist speichern und eigene Cover gestalten.
 - **Podcasts:** Kapitelmarken, Wiedergabegeschwindigkeit, Episoden-Fortschritt, Benachrichtigungen für neue Folgen und sekundengenauer Button **„Video in Spotify öffnen“**.
 - **Teilen als Bild-Karte & Song-Credits:** Lyrics-Zitate als gestylte Karte teilen; Produzenten, Songwriter, Label, ISRC und Wikipedia-Infos direkt im Player.
 

@@ -227,6 +227,9 @@ data class TrackDto(
     @SerialName("explicit") val explicit: Boolean = false,
     @SerialName("is_local") val isLocal: Boolean = false,
     @SerialName("is_playable") val isPlayable: Boolean? = null,
+    @SerialName("restrictions") val restrictions: RestrictionsDto? = null,
+    /** Der Song, der wirklich in der Liste steht, wenn Spotify mit `market` ein anderes Exemplar liefert. */
+    @SerialName("linked_from") val linkedFrom: LinkedTrackDto? = null,
     @SerialName("popularity") val popularity: Int? = null,
     @SerialName("track_number") val trackNumber: Int? = null,
     @SerialName("album") val album: AlbumDto? = null,
@@ -239,6 +242,19 @@ data class TrackDto(
     @SerialName("html_description") val htmlDescription: String? = null,
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("resume_point") val resumePoint: ResumePointDto? = null,
+)
+
+@Immutable
+@Serializable
+data class RestrictionsDto(
+    /** `market`, `product`, `explicit` oder etwas Neues. */
+    @SerialName("reason") val reason: String? = null,
+)
+
+@Immutable
+@Serializable
+data class LinkedTrackDto(
+    @SerialName("uri") val uri: String? = null,
 )
 
 @Immutable

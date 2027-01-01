@@ -95,8 +95,8 @@ data class SupportStrings(
             crashHint = "You can copy the full report (stack trace + latest API and App Remote logs) and paste it into a chat.",
             lastCrash = "LAST CRASH",
             whatsNewTitle = "New in Expressify v{version}",
-            whatsNewHeadline = "More from your library",
-            whatsNewSummary = "Albums, new releases, Spotify links and a backup: here is everything that's new.",
+            whatsNewHeadline = "More from your playlists",
+            whatsNewSummary = "Play folders, find lost songs, design covers and more: here is everything that's new.",
             whatsNewButton = "Got it",
         )
 
@@ -133,8 +133,8 @@ data class SupportStrings(
             crashHint = "Du kannst den kompletten Bericht (Stacktrace + letzte API- und App-Remote-Protokolle) kopieren und direkt im Chat einfügen.",
             lastCrash = "LETZTER ABSTURZ",
             whatsNewTitle = "Neu in Expressify v{version}",
-            whatsNewHeadline = "Mehr aus deiner Bibliothek",
-            whatsNewSummary = "Alben, Neuerscheinungen, Spotify-Links und eine Sicherung: Das ist alles neu.",
+            whatsNewHeadline = "Mehr aus deinen Playlists",
+            whatsNewSummary = "Ordner abspielen, Songs wiederfinden, Cover gestalten und mehr: Das ist alles neu.",
             whatsNewButton = "Alles klar",
         )
 
@@ -171,8 +171,8 @@ data class SupportStrings(
             crashHint = "Puedes copiar el informe completo (stack trace y últimos registros de la API y App Remote) y pegarlo en un chat.",
             lastCrash = "ÚLTIMO FALLO",
             whatsNewTitle = "Novedades de Expressify v{version}",
-            whatsNewHeadline = "Más de tu biblioteca",
-            whatsNewSummary = "Álbumes, novedades, enlaces de Spotify y una copia de seguridad: esto es todo lo nuevo.",
+            whatsNewHeadline = "Más de tus playlists",
+            whatsNewSummary = "Reproduce carpetas, recupera canciones, diseña portadas y más: esto es todo lo nuevo.",
             whatsNewButton = "Entendido",
         )
 
@@ -209,8 +209,8 @@ data class SupportStrings(
             crashHint = "Vous pouvez copier le rapport complet (stack trace et derniers journaux de l'API et d'App Remote) et le coller dans une discussion.",
             lastCrash = "DERNIER PLANTAGE",
             whatsNewTitle = "Nouveautés d'Expressify v{version}",
-            whatsNewHeadline = "Plus de votre bibliothèque",
-            whatsNewSummary = "Albums, nouveautés, liens Spotify et sauvegarde : voici tout ce qui est nouveau.",
+            whatsNewHeadline = "Plus de vos playlists",
+            whatsNewSummary = "Écoutez des dossiers, retrouvez des titres, créez des pochettes et plus : voici tout ce qui est nouveau.",
             whatsNewButton = "Compris",
         )
 
@@ -247,8 +247,8 @@ data class SupportStrings(
             crashHint = "Você pode copiar o relatório completo (stack trace e últimos registros da API e do App Remote) e colar em um chat.",
             lastCrash = "ÚLTIMA FALHA",
             whatsNewTitle = "Novidades do Expressify v{version}",
-            whatsNewHeadline = "Mais da sua biblioteca",
-            whatsNewSummary = "Álbuns, lançamentos, links do Spotify e um backup: veja tudo o que é novo.",
+            whatsNewHeadline = "Mais das suas playlists",
+            whatsNewSummary = "Toque pastas, recupere músicas, crie capas e mais: veja tudo o que é novo.",
             whatsNewButton = "Entendi",
         )
 
@@ -285,8 +285,8 @@ data class SupportStrings(
             crashHint = "Puoi copiare il rapporto completo (stack trace e ultimi registri di API e App Remote) e incollarlo in una chat.",
             lastCrash = "ULTIMO ARRESTO ANOMALO",
             whatsNewTitle = "Novità di Expressify v{version}",
-            whatsNewHeadline = "Di più dalla tua libreria",
-            whatsNewSummary = "Album, nuove uscite, link di Spotify e un backup: ecco tutte le novità.",
+            whatsNewHeadline = "Di più dalle tue playlist",
+            whatsNewSummary = "Riproduci cartelle, ritrova brani, crea copertine e altro: ecco tutte le novità.",
             whatsNewButton = "Ho capito",
         )
 

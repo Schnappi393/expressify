@@ -1,6 +1,7 @@
 package com.spotify.expressive.demo
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -26,7 +27,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.platform.app.InstrumentationRegistry
 import com.spotify.expressive.SpotifyApplication
 import com.spotify.expressive.data.audio.SleepTimerManager
+import com.spotify.expressive.data.repository.BackgroundPlaylistOrderSaver
 import com.spotify.expressive.data.repository.CachedPlaylistIndexRepository
+import com.spotify.expressive.data.repository.LocalPlaylistVersionRepository
 import com.spotify.expressive.di.AppContainer
 import com.spotify.expressive.di.PendingAppLaunchAction
 import com.spotify.expressive.domain.link.ShortLinkResolver
@@ -36,6 +39,7 @@ import com.spotify.expressive.ui.MainScaffold
 import com.spotify.expressive.ui.components.computeAdaptiveLayout
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import com.spotify.expressive.ui.i18n.playerTexts
+import com.spotify.expressive.ui.library.PlaylistSortOption
 import com.spotify.expressive.ui.player.PlayerViewModel
 import com.spotify.expressive.ui.theme.ExpressiveDynamicTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +64,15 @@ class DemoApp(
         json = container.json,
         scope = container.appScope,
     )
+    val playlistVersions = LocalPlaylistVersionRepository(
+        libraryRepository = library,
+        directory = File(context.cacheDir, "demo_playlist_versions").apply { deleteRecursively() },
+        json = container.json,
+        scope = container.appScope,
+    )
+    val orderSaver = BackgroundPlaylistOrderSaver(library, container.appScope) { playlistId ->
+        container.settingsRepository.setPlaylistSortOption(playlistId, PlaylistSortOption.DEFAULT.name)
+    }
     private val sleepTimer = SleepTimerManager(context, player, container.appScope)
     private val launchAction = MutableStateFlow<PendingAppLaunchAction?>(null)
 
@@ -70,8 +83,11 @@ class DemoApp(
     }
 
     /** Wie das Teilen aus einer anderen App. */
-    fun share(text: String) {
-        launchAction.value = PendingAppLaunchAction.OpenSharedText(text)
+    fun share(text: String) = launch(PendingAppLaunchAction.OpenSharedText(text))
+
+    /** Wie ein App-Kurzbefehl oder eine angetippte Benachrichtigung. */
+    fun launch(action: PendingAppLaunchAction) {
+        launchAction.value = action
         settle()
     }
 
@@ -98,6 +114,8 @@ class DemoApp(
             onLogout = {},
             listeningHistoryRepository = container.listeningHistoryRepository,
             playlistIndexRepository = playlistIndex,
+            playlistVersionRepository = playlistVersions,
+            playlistOrderSaver = orderSaver,
             pendingLaunchActionFlow = launchAction,
             onConsumeLaunchAction = { launchAction.value.also { launchAction.value = null } },
             shortLinkResolver = shortLinks,
@@ -209,6 +227,12 @@ class DemoApp(
 
     fun back() {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+    }
+
+    /** „Zurück“ für das vorderste Fenster, also auch für offene Menüs, Dialoge und Sheets. */
+    fun backInFrontWindow() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         settle()
     }
 

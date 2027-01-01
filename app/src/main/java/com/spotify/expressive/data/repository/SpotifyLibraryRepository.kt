@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.telephony.TelephonyManager
 import coil3.SingletonImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.memory.MemoryCache
@@ -30,15 +31,21 @@ import com.spotify.expressive.data.api.model.TrackUriPositionsObject
 import com.spotify.expressive.data.api.model.TransferPlaybackRequest
 import com.spotify.expressive.data.api.model.UpdatePlaylistDetailsRequest
 import com.spotify.expressive.data.auth.SpotifyAuthManager
+import com.spotify.expressive.data.transfer.WholePlaylistLoader
 import com.spotify.expressive.diagnostics.DiagnosticsLogger
 import com.spotify.expressive.diagnostics.LogCategory
 import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.AlbumDetail
+import com.spotify.expressive.domain.model.BlockMove
 import com.spotify.expressive.domain.model.FollowedProfile
 import com.spotify.expressive.domain.model.Page
+import com.spotify.expressive.domain.model.PlayabilityCheck
 import com.spotify.expressive.domain.model.PlaybackDevice
 import com.spotify.expressive.domain.model.PlayerArtistRef
 import com.spotify.expressive.domain.model.Playlist
+import com.spotify.expressive.domain.model.PlaylistArrangement
+import com.spotify.expressive.domain.model.PlaylistEntry
+import com.spotify.expressive.domain.model.PlaylistOrderPlan
 import com.spotify.expressive.domain.model.PodcastEpisode
 import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.ProfileDetail
@@ -48,13 +55,17 @@ import com.spotify.expressive.domain.model.RecentPlayEntry
 import com.spotify.expressive.domain.model.SearchResults
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.model.UserProfile
+import com.spotify.expressive.domain.model.moved
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaybackController
 import com.spotify.expressive.domain.repository.PlaylistRestrictedException
 import com.spotify.expressive.domain.repository.PlaylistTrackChangeEvent
+import com.spotify.expressive.domain.repository.ReplaceUnfinishedException
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playlistActionTexts
+import com.spotify.expressive.ui.i18n.playlistCareTexts
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,6 +76,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -74,14 +86,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.Cache
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import retrofit2.Response
@@ -116,6 +131,21 @@ class SpotifyLibraryRepository(
 
     private val _playlistTrackEvents = MutableSharedFlow<PlaylistTrackChangeEvent>(extraBufferCapacity = 32)
     override val playlistTrackEvents: Flow<PlaylistTrackChangeEvent> = _playlistTrackEvents.asSharedFlow()
+
+    private val _arrangedPlaylists = MutableSharedFlow<Pair<String, PlaylistArrangement?>>(extraBufferCapacity = 4)
+    override val arrangedPlaylists: Flow<Pair<String, PlaylistArrangement?>> = _arrangedPlaylists.asSharedFlow()
+
+    private val hiddenPlaces = HiddenPlaylistPlaces()
+
+    /**
+     * Zuletzt gebrauchte Anordnungen samt den eigenen Änderungen seither: So stimmen auch mehrere Änderungen direkt
+     * nacheinander, ohne jedes Mal alles neu zu laden.
+     */
+    private val recentArrangements = ConcurrentHashMap<String, Pair<Long, PlaylistArrangement>>()
+    private val playlistChangeLocks = ConcurrentHashMap<String, Mutex>()
+
+    /** Playlists, deren Reihenfolge gerade gespeichert wird. */
+    private val arrangingPlaylists: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private val dirtyPlaylistTimestamps = ConcurrentHashMap<String, Long>()
     private val inFlightPlaylistDtos = ConcurrentHashMap<String, Deferred<PlaylistDto>>()
@@ -365,6 +395,10 @@ class SpotifyLibraryRepository(
         }
     }
 
+    /** Ersatz ohne Antwort von Spotify: Ob es noch weitere Lieblingssongs gibt, ist daraus nicht zu erkennen. */
+    private fun rememberedLikedPage(items: List<Track>, reason: Throwable): Page<Track> =
+        Page(items = items, total = items.size, nextOffset = null, fallbackReason = reason)
+
     override suspend fun likedTracks(offset: Int, limit: Int): Result<Page<Track>> = io {
         val safeLimit = limit.coerceIn(1, 50)
         val now = System.currentTimeMillis()
@@ -374,16 +408,19 @@ class SpotifyLibraryRepository(
             return@io cachedLikedTracksPage!!
         }
 
+        // Grund, falls unten nur ein Ersatz für Spotifys Antwort zurückkommt
+        var failure: Throwable = UserMessageException(currentAppStrings.errRateLimit)
+
         // 2. Persistenter Fallback aus SharedPreferences prüfen
         val prefsFallback = if (offset == 0) {
             cachedLikedTracksPage ?: loadTracksFromPrefs("cached_liked").takeIf { it.isNotEmpty() }?.let {
-                Page(items = it, total = it.size, nextOffset = null)
+                rememberedLikedPage(it, failure)
             }
         } else null
 
         if (prefsFallback != null && (QuotaManager.isQuotaExceeded || now - cachedLikedTracksTime < CACHE_TTL_MS)) {
             cachedLikedTracksPage = prefsFallback
-            return@io prefsFallback
+            return@io prefsFallback.copy(fallbackReason = failure)
         }
 
         // 3. Web-API nur anfragen, wenn Quota nicht überschritten ist
@@ -404,6 +441,7 @@ class SpotifyLibraryRepository(
                 }
                 return@io domainPage
             } catch (e: Exception) {
+                failure = e
                 if (e is HttpException && e.code() == 429) {
                     val retryAfter = e.response()?.headers()?.get("Retry-After")?.toLongOrNull() ?: 60L
                     QuotaManager.markQuotaExceeded(retryAfter)
@@ -415,7 +453,7 @@ class SpotifyLibraryRepository(
         // 4. Fallback 1: Disk-Cache aus SharedPreferences
         if (prefsFallback != null) {
             cachedLikedTracksPage = prefsFallback
-            return@io prefsFallback
+            return@io prefsFallback.copy(fallbackReason = failure)
         }
 
         // 5. Fallback 2: Tracks aus Playlists des Nutzers laden (funktioniert immer mit HTTP 200)
@@ -433,7 +471,7 @@ class SpotifyLibraryRepository(
 
                 if (pTracks.isNotEmpty()) {
                     pTracks.forEach { sessionLikedStates[it.id] = true }
-                    val syntheticPage = Page(items = pTracks, total = pTracks.size, nextOffset = null)
+                    val syntheticPage = rememberedLikedPage(pTracks, failure)
                     cachedLikedTracksPage = syntheticPage
                     cachedLikedTracksTime = System.currentTimeMillis()
                     saveTracksToPrefs("cached_liked", pTracks)
@@ -450,7 +488,7 @@ class SpotifyLibraryRepository(
                 .filter { sessionLikedStates[it.id] == true }
                 .distinctBy { it.id }
             if (localLiked.isNotEmpty()) {
-                val syntheticPage = Page(items = localLiked, total = localLiked.size, nextOffset = null)
+                val syntheticPage = rememberedLikedPage(localLiked, failure)
                 cachedLikedTracksPage = syntheticPage
                 cachedLikedTracksTime = System.currentTimeMillis()
                 saveTracksToPrefs("cached_liked", localLiked)
@@ -458,7 +496,7 @@ class SpotifyLibraryRepository(
             }
         }
 
-        Page(items = emptyList(), total = 0, nextOffset = null)
+        Page(items = emptyList(), total = 0, nextOffset = null, fallbackReason = failure)
     }
 
     override suspend fun topTracks(limit: Int, timeRange: String): Result<List<Track>> = io {
@@ -690,6 +728,7 @@ class SpotifyLibraryRepository(
         val now = System.currentTimeMillis()
         dirtyPlaylistTimestamps[playlistId] = now
         recentPlaylistDtos.remove(playlistId)
+        recentArrangements.remove(playlistId)
         cachedPlaylistsTime = 0L
         runCatching {
             val iterator = httpCache?.urls() ?: return@runCatching
@@ -896,6 +935,7 @@ class SpotifyLibraryRepository(
         val safeLimit = limit.coerceIn(1, 100)
         val cacheHeader = if (forceRefresh || isPlaylistDirty(id)) NO_CACHE_HEADER else null
         var restrictedHttpCode: Int? = null
+        val wasArranging = id in arrangingPlaylists
 
         val page: PagingObject<PlaylistTrackDto>? = try {
             api.getPlaylistItems(
@@ -932,9 +972,8 @@ class SpotifyLibraryRepository(
         if (page != null) {
             val rawCount = page.items.size
             val nextOff = page.computeNextOffset(offset)
-            val mappedItems = page.items.mapNotNull { item ->
-                item?.resolved?.takeIf { (it.type == "track" || it.type == "episode") && !it.isLocal }?.toDomain(addedAt = item.addedAt)
-            }
+            hiddenPlaces.note(id, offset, page.items, isLastPage = nextOff == null)
+            val mappedItems = page.items.mapNotNull { it.shownTrack() }
             val mergedItems = if (nextOff == null) {
                 // Auf der finalen Seite (auch bei >100 Songs) ggf. noch nicht replizierte Hinzufügungen & Löschungen anwenden
                 mergePendingPlaylistMutations(id, mappedItems)
@@ -949,6 +988,8 @@ class SpotifyLibraryRepository(
                 total = maxOf(page.total, offset + mergedItems.size),
                 nextOffset = nextOff,
                 rawPageSize = rawCount,
+                // Zwischen zwei Seiten wandert sonst ein Song über die Seitengrenze: Die Anzahl stimmt, trotzdem fehlt einer
+                fallbackReason = if (wasArranging || id in arrangingPlaylists) playlistLocked() else null,
             )
         }
 
@@ -961,9 +1002,8 @@ class SpotifyLibraryRepository(
                     cacheHeader = cacheHeader,
                 )
                 val rawItems = dto.items?.items.orEmpty().ifEmpty { dto.tracks?.items.orEmpty() }
-                val tracks = rawItems.mapNotNull { item ->
-                    item?.resolved?.takeIf { (it.type == "track" || it.type == "episode") && !it.isLocal }?.toDomain(addedAt = item.addedAt)
-                }
+                hiddenPlaces.note(id, offset, rawItems, isLastPage = true)
+                val tracks = rawItems.mapNotNull { it.shownTrack() }
                 Triple(tracks, rawItems.size, dto.trackTotal)
             }.getOrNull()
             if (embeddedPair != null && embeddedPair.first.isNotEmpty()) {
@@ -977,6 +1017,7 @@ class SpotifyLibraryRepository(
                     total = maxOf(embeddedPair.third, merged.size),
                     nextOffset = null,
                     rawPageSize = embeddedPair.second,
+                    fallbackReason = PlaylistRestrictedException(playlistId = id, httpCode = restrictedHttpCode ?: 403),
                 )
             }
         }
@@ -1031,6 +1072,7 @@ class SpotifyLibraryRepository(
             items = tracks,
             total = tracks.size,
             nextOffset = null,
+            fallbackReason = PlaylistRestrictedException(playlistId = playlistId, httpCode = restrictedHttpCode),
         )
     }
 
@@ -1108,6 +1150,13 @@ class SpotifyLibraryRepository(
             shows = result.shows?.items.orEmpty().mapNotNull { it?.toDomain() },
             episodes = result.episodes?.items.orEmpty().mapNotNull { it?.toDomain() },
         )
+    }
+
+    override suspend fun searchTracks(query: String, limit: Int): Result<List<Track>> = io {
+        if (query.isBlank()) return@io emptyList()
+        api.search(query = query.trim(), type = "track", limit = limit.coerceIn(1, SEARCH_LIMIT))
+            .tracks?.items.orEmpty()
+            .mapNotNull { it?.toDomain() }
     }
 
     override suspend fun isFollowingArtist(artistId: String): Result<Boolean> = io {
@@ -1831,7 +1880,7 @@ class SpotifyLibraryRepository(
         track: Track?,
         position: Int?,
     ): Result<Unit> {
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
                 val safeUri = when {
                     trackUri.startsWith("spotify:track:") || trackUri.startsWith("spotify:episode:") -> trackUri
@@ -1839,7 +1888,11 @@ class SpotifyLibraryRepository(
                 }
                 DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "Füge Track $safeUri zu Playlist $playlistId hinzu (position=$position)")
                 val seenSnapshot = seenSnapshots[playlistId]
-                val body = AddTracksRequestDto(uris = listOf(safeUri), position = position?.takeIf { it >= 0 })
+                // Lässt sich die Anordnung nicht laden, ist der Song am falschen Platz besser als gar nicht zurück
+                val shownIndex = position?.takeIf { it >= 0 }
+                val arrangement = shownIndex?.let { runCatching { arrangementIfHidden(playlistId) }.getOrNull() }
+                val place = shownIndex?.let { arrangement?.insertPosition(it) ?: it }
+                val body = AddTracksRequestDto(uris = listOf(safeUri), position = place)
                 val response = executeAddTrackJson(playlistId = playlistId, body = body, safeUri = safeUri)
 
                 if (!response.isSuccessful) {
@@ -1856,6 +1909,10 @@ class SpotifyLibraryRepository(
                     synchronized(removed) { removed.removeAll { it.second == safeUri } }
                 }
                 invalidatePlaylistCache(playlistId)
+                if (arrangement != null && place != null && track != null) {
+                    val inserted = arrangement.withInserted(place, PlaylistEntry(uri = safeUri, track = track))
+                    rememberArrangement(playlistId, inserted.copy(snapshotId = response.body()?.snapshotId))
+                }
                 cachedPlaylists = cachedPlaylists.map { p ->
                     if (p.id == playlistId) p.copy(trackCount = p.trackCount + 1) else p
                 }
@@ -1890,7 +1947,6 @@ class SpotifyLibraryRepository(
                 DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "Track erfolgreich zu Playlist $playlistId hinzugefügt")
             }.onFailure { forgetContentsAfterFailedAdd(playlistId) }
         }
-        return deferred.await()
     }
 
     /** Die Antwort kann verloren gegangen oder nur ein Teil der Songs angekommen sein: Was über den Inhalt bekannt war, gilt nicht mehr. */
@@ -1904,7 +1960,7 @@ class SpotifyLibraryRepository(
         trackUri: String,
         snapshotId: String?,
     ): Result<Unit> {
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
                 val safeUri = if (trackUri.startsWith("spotify:track:") || trackUri.startsWith("spotify:episode:")) {
                     trackUri
@@ -2017,7 +2073,6 @@ class SpotifyLibraryRepository(
                 )
             }
         }
-        return deferred.await()
     }
 
     override suspend fun copyPlaylistAndAddTrack(
@@ -2028,18 +2083,9 @@ class SpotifyLibraryRepository(
         val deferred = appScope.async(Dispatchers.IO) {
             runCatching {
                 val safeUri = if (trackUri.startsWith("spotify:track:")) trackUri else "spotify:track:$trackUri"
-                val sourceTracks = mutableListOf<Track>()
-                val visitedCopyOffsets = HashSet<Int>()
-                var copyOffset: Int? = 0
-                while (copyOffset != null && sourceTracks.size < 1_000) {
-                    if (!visitedCopyOffsets.add(copyOffset)) break
-                    val page = runCatching {
-                        playlistTracks(sourcePlaylist.id, offset = copyOffset, limit = 100, forceRefresh = true).getOrNull()
-                    }.getOrNull() ?: break
-                    if (page.rawPageSize <= 0 || page.items.isEmpty()) break
-                    sourceTracks.addAll(page.items)
-                    copyOffset = page.nextOffset
-                }
+                // Eine Kopie, der unbemerkt Songs fehlen, wäre schlimmer als keine
+                val sourceTracks = WholePlaylistLoader(this@SpotifyLibraryRepository)
+                    .playlist(sourcePlaylist.id, acceptsPreview = true).getOrThrow().tracks
                 val copyName = currentAppStrings.playlistActionTexts.myCopyName.fill("name" to sourcePlaylist.name)
                 val created = createPlaylist(
                     name = copyName,
@@ -2150,18 +2196,20 @@ class SpotifyLibraryRepository(
         snapshotId: String?,
     ): Result<String?> {
         if (fromIndex == toIndex) return Result.success(snapshotId)
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
-                val insertBefore = computeSpotifyInsertBefore(fromIndex, toIndex)
+                val arrangement = arrangementIfHidden(playlistId)
+                val from = arrangement.placeOf(fromIndex)
+                val insertBefore = computeSpotifyInsertBefore(from, arrangement.placeOf(toIndex))
                 val body = ReorderPlaylistItemsRequest(
-                    rangeStart = fromIndex,
+                    rangeStart = from,
                     insertBefore = insertBefore,
                     rangeLength = 1,
-                    snapshotId = snapshotId?.takeIf { it.isNotBlank() },
+                    snapshotId = (arrangement?.snapshotId ?: snapshotId)?.takeIf { it.isNotBlank() },
                 )
                 DiagnosticsLogger.logInfo(
                     LogCategory.PLAYBACK,
-                    "Reorder Playlist $playlistId: $fromIndex -> $toIndex (insertBefore=$insertBefore)",
+                    "Reorder Playlist $playlistId: $fromIndex -> $toIndex (rangeStart=$from, insertBefore=$insertBefore)",
                 )
 
                 suspend fun attempt(): Response<com.spotify.expressive.data.api.model.SnapshotResponseDto> {
@@ -2182,6 +2230,10 @@ class SpotifyLibraryRepository(
                 }
                 val newSnapshot = response.body()?.snapshotId
                 invalidatePlaylistCache(playlistId)
+                if (arrangement != null) {
+                    val entries = arrangement.entries.moved(BlockMove(from, length = 1, insertBefore))
+                    rememberArrangement(playlistId, PlaylistArrangement(entries, newSnapshot))
+                }
                 if (!newSnapshot.isNullOrBlank()) {
                     cachedPlaylists = cachedPlaylists.map { p ->
                         if (p.id == playlistId) p.copy(snapshotId = newSnapshot) else p
@@ -2192,14 +2244,13 @@ class SpotifyLibraryRepository(
                 newSnapshot
             }
         }
-        return deferred.await()
     }
 
     override suspend fun addTracksToPlaylistBatch(
         playlistId: String,
         tracks: List<Track>,
     ): Result<Unit> {
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
                 val uris = tracks.map { t ->
                     when {
@@ -2226,6 +2277,10 @@ class SpotifyLibraryRepository(
                     response.requireSuccess()
                 }
 
+                // Gerade erst entfernte Songs sind jetzt wieder da und dürfen nicht länger ausgeblendet werden
+                recentlyRemovedUrisByPlaylist[playlistId]?.let { removed ->
+                    synchronized(removed) { removed.removeAll { it.second in uris } }
+                }
                 invalidatePlaylistCache(playlistId)
                 cachedPlaylists = cachedPlaylists.map { p ->
                     if (p.id == playlistId) p.copy(trackCount = p.trackCount + uris.size) else p
@@ -2234,7 +2289,47 @@ class SpotifyLibraryRepository(
                 _playlistChanges.emit(playlistId to "batch_add_${uris.size}")
             }.onFailure { forgetContentsAfterFailedAdd(playlistId) }
         }
-        return deferred.await()
+    }
+
+    /** Markiert entfernte URIs als kürzlich gelöscht, damit veraltete Antworten sie nicht zurückbringen. */
+    private fun markRecentlyRemoved(playlistId: String, uris: List<String>) {
+        val removedList = recentlyRemovedUrisByPlaylist.getOrPut(playlistId) { mutableListOf() }
+        val now = System.currentTimeMillis()
+        synchronized(removedList) {
+            uris.forEach { uri ->
+                removedList.removeAll { it.second == uri }
+                removedList.add(now to uri)
+            }
+        }
+    }
+
+    /** Entfernt jede Kopie der höchstens 100 Songs [uris] und nennt den neuen Stand der Playlist. */
+    private suspend fun removeUris(playlistId: String, uris: List<String>): String? {
+        val objects = uris.map { TrackUriObject(uri = it) }
+        val tracksBody = RemoveTracksRequest(tracks = objects, snapshot_id = null)
+        val itemsBody = RemovePlaylistItemsRequest(items = objects, snapshot_id = null)
+
+        suspend fun attempt(): Response<com.spotify.expressive.data.api.model.SnapshotResponseDto> {
+            var resp = api.removeItemsLegacyBodyFromPlaylist(playlistId = playlistId, body = tracksBody)
+            if (!resp.isSuccessful) {
+                val itemsResp = api.removeItemsFromPlaylist(playlistId = playlistId, body = itemsBody)
+                if (itemsResp.isSuccessful) resp = itemsResp
+            }
+            if (!resp.isSuccessful) {
+                val legacyResp = api.removeTracksFromPlaylist(playlistId = playlistId, body = tracksBody)
+                if (legacyResp.isSuccessful) resp = legacyResp
+            }
+            return resp
+        }
+
+        var response = attempt()
+        if (response.code() == 401 && authManager != null && authManager.refreshAccessToken(null) != null) {
+            response = attempt()
+        }
+        if (!response.isSuccessful) {
+            throw HttpException(response)
+        }
+        return response.body()?.snapshotId
     }
 
     override suspend fun removeTracksFromPlaylistBatch(
@@ -2242,7 +2337,7 @@ class SpotifyLibraryRepository(
         trackUris: List<String>,
         snapshotId: String?,
     ): Result<String?> {
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
                 val safeUris = trackUris.map { raw ->
                     if (raw.startsWith("spotify:track:") || raw.startsWith("spotify:episode:")) raw else "spotify:track:$raw"
@@ -2251,42 +2346,10 @@ class SpotifyLibraryRepository(
 
                 var latestSnapshot = snapshotId
                 safeUris.chunked(90).forEach { chunk ->
-                    val objects = chunk.map { TrackUriObject(uri = it) }
-                    val tracksBody = RemoveTracksRequest(tracks = objects, snapshot_id = null)
-                    val itemsBody = RemovePlaylistItemsRequest(items = objects, snapshot_id = null)
-
-                    suspend fun attempt(): Response<com.spotify.expressive.data.api.model.SnapshotResponseDto> {
-                        var resp = api.removeItemsLegacyBodyFromPlaylist(playlistId = playlistId, body = tracksBody)
-                        if (!resp.isSuccessful) {
-                            val itemsResp = api.removeItemsFromPlaylist(playlistId = playlistId, body = itemsBody)
-                            if (itemsResp.isSuccessful) resp = itemsResp
-                        }
-                        if (!resp.isSuccessful) {
-                            val legacyResp = api.removeTracksFromPlaylist(playlistId = playlistId, body = tracksBody)
-                            if (legacyResp.isSuccessful) resp = legacyResp
-                        }
-                        return resp
-                    }
-
-                    var response = attempt()
-                    if (response.code() == 401 && authManager != null && authManager.refreshAccessToken(null) != null) {
-                        response = attempt()
-                    }
-                    if (!response.isSuccessful) {
-                        throw HttpException(response)
-                    }
-                    latestSnapshot = response.body()?.snapshotId ?: latestSnapshot
+                    latestSnapshot = removeUris(playlistId, chunk) ?: latestSnapshot
                 }
 
-                // Markiere entfernte URIs als kürzlich gelöscht, damit stale Cache-Reads sie nicht zurückbringen
-                val removedList = recentlyRemovedUrisByPlaylist.getOrPut(playlistId) { mutableListOf() }
-                val now = System.currentTimeMillis()
-                synchronized(removedList) {
-                    safeUris.forEach { uri ->
-                        removedList.removeAll { it.second == uri }
-                        removedList.add(now to uri)
-                    }
-                }
+                markRecentlyRemoved(playlistId, safeUris)
                 invalidatePlaylistCache(playlistId)
                 cachedPlaylists = cachedPlaylists.map { p ->
                     if (p.id == playlistId) {
@@ -2301,7 +2364,6 @@ class SpotifyLibraryRepository(
                 latestSnapshot
             }
         }
-        return deferred.await()
     }
 
     override suspend fun removeDuplicateTrackPositions(
@@ -2309,29 +2371,29 @@ class SpotifyLibraryRepository(
         occurrences: List<DuplicateTrackOccurrence>,
         snapshotId: String?,
     ): Result<String?> {
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
                 if (occurrences.isEmpty()) return@runCatching snapshotId
-                // Gruppiere alle zu löschenden 0-basierten Positionen nach URI.
-                // Wir nutzen Spotifys `positions`-Endpunkt, sodass das erste Vorkommen garantiert erhalten bleibt.
-                val grouped = occurrences.groupBy(
-                    keySelector = { occ ->
-                        val raw = occ.track.uri
-                        if (raw.startsWith("spotify:track:") || raw.startsWith("spotify:episode:")) raw else "spotify:track:${occ.track.id}"
-                    },
-                    valueTransform = { it.index },
-                ).map { (uri, positions) ->
-                    TrackUriPositionsObject(
-                        uri = uri,
-                        positions = positions.distinct().sorted(),
-                    )
+                val arrangement = arrangementIfHidden(playlistId)
+                val doomed = occurrences.map { occ ->
+                    val raw = occ.track.uri
+                    val uri = if (raw.startsWith("spotify:track:") || raw.startsWith("spotify:episode:")) raw else "spotify:track:${occ.track.id}"
+                    TrackUriPositionsObject(uri = uri, positions = listOf(arrangement.placeOf(occ.index)))
+                }.distinct()
+                if (arrangement != null && doomed.any { arrangement.entries[it.positions.single()].uri != it.uri }) {
+                    throw playlistChanged()
                 }
 
-                val effectiveSnapshot = snapshotId?.takeIf { it.isNotBlank() }
+                val effectiveSnapshot = (arrangement?.snapshotId ?: snapshotId)?.takeIf { it.isNotBlank() }
                     ?: runCatching { api.getPlaylist(playlistId = playlistId, cacheControl = "no-cache").snapshotId }.getOrNull()
 
                 var latestSnapshot = effectiveSnapshot
-                grouped.chunked(80).forEach { chunk ->
+                // Spotifys `positions` lassen das erste Vorkommen stehen. Von hinten nach vorn, damit die Plätze der
+                // übrigen Blöcke nach jedem Löschen weiter gelten
+                doomed.sortedByDescending { it.positions.single() }.chunked(80).forEach { part ->
+                    val chunk = part.groupBy { it.uri }.map { (uri, entries) ->
+                        TrackUriPositionsObject(uri = uri, positions = entries.flatMap { it.positions }.sorted())
+                    }
                     val tracksBody = RemoveTracksAtPositionsRequest(
                         tracks = chunk,
                         snapshotId = latestSnapshot?.takeIf { it.isNotBlank() },
@@ -2374,7 +2436,193 @@ class SpotifyLibraryRepository(
                 latestSnapshot
             }
         }
-        return deferred.await()
+    }
+
+    /**
+     * Führt Änderungen an einer Playlist nacheinander aus, sonst gelten die Plätze der zweiten nicht mehr. Solange die
+     * Reihenfolge der Playlist gespeichert wird, ist sie für alles andere gesperrt.
+     */
+    private suspend fun <T> changePlaylist(playlistId: String, change: suspend () -> Result<T>): Result<T> {
+        if (playlistId in arrangingPlaylists) return Result.failure(playlistLocked())
+        return appScope.async(Dispatchers.IO) { changeLock(playlistId).withLock { change() } }.await()
+    }
+
+    private fun changeLock(playlistId: String): Mutex = playlistChangeLocks.getOrPut(playlistId) { Mutex() }
+
+    private fun playlistLocked() = UserMessageException(currentAppStrings.playlistCareTexts.playlistLocked)
+
+    /** Wartet eine laufende Änderung ab, sonst wäre das Ergebnis gleich wieder veraltet. */
+    override suspend fun playlistArrangement(playlistId: String): Result<PlaylistArrangement> =
+        io { changeLock(playlistId).withLock { loadArrangement(playlistId) } }
+
+    private suspend fun loadArrangement(playlistId: String): PlaylistArrangement {
+        // Zuerst der Stand: Ändert sich die Playlist beim Laden, passt er danach nicht mehr und das fällt auf
+        val snapshotId = currentSnapshot(playlistId)
+        val entries = mutableListOf<PlaylistEntry>()
+        var total = 0
+        var offset: Int? = 0
+        while (offset != null) {
+            if (QuotaManager.isQuotaExceeded) throw UserMessageException(currentAppStrings.errRateLimit)
+            val page = api.getPlaylistItems(playlistId, limit = 100, offset = offset, cacheControl = NO_CACHE_HEADER)
+            val nextOffset = page.computeNextOffset(offset)
+            hiddenPlaces.note(playlistId, offset, page.items, isLastPage = nextOffset == null)
+            page.items.mapTo(entries) { it.toEntry() }
+            total = page.total
+            offset = nextOffset
+            if (offset != null && offset != entries.size) break
+        }
+        if (entries.size < total) throw IOException("Playlist $playlistId nur teilweise geladen: ${entries.size} von $total")
+        return PlaylistArrangement(entries, snapshotId)
+    }
+
+    private suspend fun currentSnapshot(playlistId: String): String? =
+        api.getPlaylist(playlistId, fields = "id,snapshot_id", cacheControl = NO_CACHE_HEADER).snapshotId
+
+    /** `null`, wenn in der Playlist alles zu sehen ist und die Plätze der Anzeige stimmen. Sonst wird frisch geladen. */
+    private suspend fun arrangementIfHidden(playlistId: String): PlaylistArrangement? {
+        if (hiddenPlaces.hasNone(playlistId)) return null
+        recentArrangements[playlistId]?.let { (time, arrangement) ->
+            if (System.currentTimeMillis() - time < RECENT_ARRANGEMENT_MS) return arrangement
+        }
+        return loadArrangement(playlistId).also { rememberArrangement(playlistId, it) }
+    }
+
+    private fun rememberArrangement(playlistId: String, arrangement: PlaylistArrangement) {
+        recentArrangements[playlistId] = System.currentTimeMillis() to arrangement
+    }
+
+    /** Spotifys Platz für den Song, den die App an [shownIndex] zeigt. */
+    private fun PlaylistArrangement?.placeOf(shownIndex: Int): Int =
+        if (this == null) shownIndex else shownPositions.getOrNull(shownIndex) ?: throw playlistChanged()
+
+    override suspend fun savePlaylistOrder(
+        plan: PlaylistOrderPlan,
+        onStep: (done: Int, total: Int) -> Unit,
+    ): Result<Unit> {
+        val playlistId = plan.playlistId
+        if (!arrangingPlaylists.add(playlistId)) return Result.failure(playlistLocked())
+        val runner = PlaylistOrderRunner(
+            loadSnapshot = { currentSnapshot(playlistId) },
+            loadArrangement = { loadArrangement(playlistId) },
+            send = { move, snapshotId -> moveOnce(playlistId, move, snapshotId) },
+        )
+        var saved: PlaylistArrangement? = null
+        try {
+            // Eine schon laufende Änderung darf erst fertig werden
+            return io { changeLock(playlistId).withLock { saved = runner.run(plan, onStep) } }
+        } catch (e: CancellationException) {
+            // Kam der Abbruch erst beim letzten Schritt, ist trotzdem alles sortiert
+            if (saved == null) throw e
+            return Result.success(Unit)
+        } finally {
+            arrangingPlaylists -= playlistId
+            if (runner.hasStarted) {
+                withContext(NonCancellable) {
+                    invalidatePlaylistCache(playlistId)
+                    cachedPlaylists = cachedPlaylists.map { p ->
+                        if (p.id == playlistId) p.copy(snapshotId = runner.snapshotId ?: p.snapshotId) else p
+                    }
+                    savePlaylistsToPrefs(cachedPlaylists)
+                    _arrangedPlaylists.emit(playlistId to saved)
+                    _playlistChanges.emit(playlistId to "arranged")
+                }
+            }
+        }
+    }
+
+    /** Verschiebt genau einmal: Auch OkHttp darf den Schritt nach einem Verbindungsabbruch nicht von sich aus wiederholen. */
+    private suspend fun moveOnce(playlistId: String, move: BlockMove, snapshotId: String?): String? {
+        val body = onceBody(
+            ReorderPlaylistItemsRequest(
+                rangeStart = move.start,
+                insertBefore = move.insertBefore,
+                rangeLength = move.length,
+                snapshotId = snapshotId?.takeIf { it.isNotBlank() },
+            ),
+        )
+        val response = repeatWhenUnauthorized { api.movePlaylistItemsOnce(playlistId, body) }
+        response.requireSuccess()
+        return response.body()?.snapshotId
+    }
+
+    /** Fügt genau einmal ein, und zwar sicher an [place]. */
+    private suspend fun insertOnce(playlistId: String, uri: String, place: Int) {
+        val request = AddTracksRequestDto(uris = listOf(uri), position = place)
+        val response = repeatWhenUnauthorized { api.addPlaylistItemsOnce(playlistId, onceBody(request)) }
+        if (!response.isSuccessful && response.code() in FALLBACK_CODES) {
+            if (api.addTracksToPlaylist(playlistId, request).isSuccessful) return
+        }
+        response.requireSuccess()
+    }
+
+    private inline fun <reified T> onceBody(request: T): RequestBody =
+        requestJson.encodeToString(request).toRequestBody("application/json; charset=UTF-8".toMediaType()).sentOnce()
+
+    /** Bei 401 wurde nichts ausgeführt, und der Authenticator hat das Token schon erneuert; selbst wiederholt er solche Anfragen nicht. */
+    private suspend fun <T> repeatWhenUnauthorized(send: suspend () -> Response<T>): Response<T> {
+        val response = send()
+        return if (response.code() == 401) send() else response
+    }
+
+    private val requestJson = Json {
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    override fun checkPlayability(playlistId: String?): Flow<PlayabilityCheck> = playabilityChecks(market = deviceMarket()) { offset, market ->
+        if (playlistId == null) {
+            val page = api.getSavedTracks(limit = 50, offset = offset, market = market, cacheControl = NO_CACHE_HEADER)
+            PlayabilityPage(page.items.map { it?.resolved }, page.total, page.computeNextOffset(offset))
+        } else {
+            val page = api.getPlaylistItems(playlistId, limit = 100, offset = offset, market = market, cacheControl = NO_CACHE_HEADER)
+            PlayabilityPage(page.items.map { it?.resolved }, page.total, page.computeNextOffset(offset))
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /** Land des Geräts. Das Land des Kontos hat bei Spotify Vorrang; es braucht nur irgendein gültiges. */
+    private fun deviceMarket(): String? {
+        val phone = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+        return marketCode(phone?.networkCountryIso, phone?.simCountryIso, Locale.getDefault().country)
+    }
+
+    override suspend fun replaceTrack(playlistId: String?, uri: String, replacement: Track): Result<Unit> {
+        if (playlistId == null) {
+            return appScope.async(Dispatchers.IO) {
+                setLiked(replacement.id, true).mapCatching {
+                    setLiked(uri.substringAfterLast(':'), false)
+                        .getOrElse { throw ReplaceUnfinishedException(isInserted = true, cause = it) }
+                }
+            }.await()
+        }
+        return changePlaylist(playlistId) {
+            runCatching {
+                val entries = loadArrangement(playlistId).entries
+                val places = entries.indices.filter { entries[it].uri == uri }
+                if (places.isEmpty()) throw playlistChanged()
+                var isInserted = false
+                var isTouched = true
+                try {
+                    // Erst einfügen, dann entfernen, damit nie etwas fehlt. Von hinten, damit die vorderen Plätze gelten
+                    places.asReversed().forEach { place ->
+                        insertOnce(playlistId, replacement.uri, place)
+                        isInserted = true
+                    }
+                    removeUris(playlistId, listOf(uri))
+                    markRecentlyRemoved(playlistId, listOf(uri))
+                } catch (e: Exception) {
+                    isTouched = isInserted || e.leavesOutcomeOpen()
+                    throw if (isTouched) ReplaceUnfinishedException(isInserted, e) else e
+                } finally {
+                    if (isTouched) {
+                        recentlyRemovedUrisByPlaylist[playlistId]?.let { removed ->
+                            synchronized(removed) { removed.removeAll { it.second == replacement.uri } }
+                        }
+                        invalidatePlaylistCache(playlistId)
+                        _playlistChanges.emit(playlistId to "batch_replace")
+                    }
+                }
+            }
+        }
     }
 
     override suspend fun duplicatePlaylist(
@@ -2412,16 +2660,8 @@ class SpotifyLibraryRepository(
     ): Result<Playlist?> {
         val deferred = appScope.async(Dispatchers.IO) {
             runCatching {
-                val otherTracks = mutableListOf<Track>()
-                val visited = HashSet<Int>()
-                var offset: Int? = 0
-                while (offset != null && otherTracks.size < 1_000) {
-                    if (!visited.add(offset)) break
-                    val page = playlistTracks(otherPlaylistId, offset = offset, limit = 100, forceRefresh = true).getOrNull() ?: break
-                    if (page.rawPageSize <= 0 && page.items.isEmpty()) break
-                    otherTracks.addAll(page.items)
-                    offset = page.nextOffset
-                }
+                val otherTracks = WholePlaylistLoader(this@SpotifyLibraryRepository)
+                    .playlist(otherPlaylistId, acceptsPreview = true).getOrThrow().tracks
 
                 val existingUris = baseTracks.map { it.uri.lowercase(Locale.ROOT) }.toHashSet()
                 val missingFromOther = otherTracks.filter { track ->
@@ -2461,7 +2701,7 @@ class SpotifyLibraryRepository(
         name: String,
         description: String,
     ): Result<Unit> {
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
                 val cleanName = name.trim()
                 if (cleanName.isEmpty()) throw UserMessageException(currentAppStrings.playlistActionTexts.nameEmpty)
@@ -2505,7 +2745,6 @@ class SpotifyLibraryRepository(
                 _playlistChanges.emit(playlistId to "edit")
             }
         }
-        return deferred.await()
     }
 
     override suspend fun uploadPlaylistCover(
@@ -2513,7 +2752,7 @@ class SpotifyLibraryRepository(
         imageUri: Uri,
         oldCoverUrl: String?,
     ): Result<Unit> {
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
                 val base64Jpeg = PlaylistCoverProcessor.encodeToBase64Jpeg(context, imageUri)
                 val asciiBytes = base64Jpeg.toByteArray(Charsets.US_ASCII)
@@ -2552,7 +2791,6 @@ class SpotifyLibraryRepository(
                 )
             }
         }
-        return deferred.await()
     }
 
     @OptIn(ExperimentalCoilApi::class)
@@ -2598,7 +2836,7 @@ class SpotifyLibraryRepository(
         saved: Boolean,
         playlistSnapshot: Playlist?,
     ): Result<Unit> {
-        val deferred = appScope.async(Dispatchers.IO) {
+        return changePlaylist(playlistId) {
             runCatching {
                 val previousState = sessionPlaylistLibraryStates[playlistId]
                 val playlistUri = "spotify:playlist:$playlistId"
@@ -2682,7 +2920,6 @@ class SpotifyLibraryRepository(
                 _playlistChanges.emit(playlistId to if (saved) "library:add" else "library:remove")
             }
         }
-        return deferred.await()
     }
 
     /**
@@ -3021,6 +3258,7 @@ class SpotifyLibraryRepository(
         const val CHECK_CHUNK = 40
         const val PLAYLIST_PAGE_SIZE = 50
         const val MAX_TRACK_DETAILS = 300
+        const val RECENT_ARRANGEMENT_MS = 20_000L
         val FALLBACK_CODES = setOf(400, 403, 404, 405, 410)
         val NEXT_DATA_REGEX = Regex("""<script id="__NEXT_DATA__" type="application/json">(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
         val MONTHLY_LISTENERS_REGEX = Regex("""([\d.,]+)\s*([KMBkmb]?)\s+monthly\s+listeners""", RegexOption.IGNORE_CASE)

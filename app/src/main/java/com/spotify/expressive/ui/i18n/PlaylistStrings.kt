@@ -18,6 +18,8 @@ data class PlaylistStrings(
     val sortAlbumAsc: String,
     val sortDurationDesc: String,
     val sortDurationAsc: String,
+    val sortYearDesc: String,
+    val sortYearAsc: String,
     val shortDefault: String,
     val shortRecentlyAdded: String,
     val shortOldestAdded: String,
@@ -27,6 +29,8 @@ data class PlaylistStrings(
     val shortAlbum: String,
     val shortLongest: String,
     val shortShortest: String,
+    val shortYearDesc: String,
+    val shortYearAsc: String,
     // Zählungen
     val oneSong: String,
     val manySongs: String,
@@ -149,6 +153,8 @@ data class PlaylistStrings(
         PlaylistSortOption.ALBUM_ASC -> sortAlbumAsc
         PlaylistSortOption.DURATION_DESC -> sortDurationDesc
         PlaylistSortOption.DURATION_ASC -> sortDurationAsc
+        PlaylistSortOption.RELEASE_YEAR_DESC -> sortYearDesc
+        PlaylistSortOption.RELEASE_YEAR_ASC -> sortYearAsc
     }
 
     fun sortShortLabel(option: PlaylistSortOption): String = when (option) {
@@ -162,6 +168,8 @@ data class PlaylistStrings(
         PlaylistSortOption.ALBUM_ASC -> shortAlbum
         PlaylistSortOption.DURATION_DESC -> shortLongest
         PlaylistSortOption.DURATION_ASC -> shortShortest
+        PlaylistSortOption.RELEASE_YEAR_DESC -> shortYearDesc
+        PlaylistSortOption.RELEASE_YEAR_ASC -> shortYearAsc
     }
 
     fun sectionTitle(section: LibrarySectionType): String = when (section) {
@@ -202,6 +210,8 @@ data class PlaylistStrings(
             sortAlbumAsc = "Album (A–Z)",
             sortDurationDesc = "Duration (longest first)",
             sortDurationAsc = "Duration (shortest first)",
+            sortYearDesc = "Release year (newest first)",
+            sortYearAsc = "Release year (oldest first)",
             shortDefault = "Default",
             shortRecentlyAdded = "Recent",
             shortOldestAdded = "Oldest",
@@ -211,6 +221,8 @@ data class PlaylistStrings(
             shortAlbum = "Album",
             shortLongest = "Longest",
             shortShortest = "Shortest",
+            shortYearDesc = "Newest releases",
+            shortYearAsc = "Oldest releases",
             oneSong = "1 song",
             manySongs = "{count} songs",
             onePlaylist = "1 playlist",
@@ -329,6 +341,8 @@ data class PlaylistStrings(
             sortAlbumAsc = "Album (A–Z)",
             sortDurationDesc = "Dauer (längste zuerst)",
             sortDurationAsc = "Dauer (kürzeste zuerst)",
+            sortYearDesc = "Erscheinungsjahr (neueste zuerst)",
+            sortYearAsc = "Erscheinungsjahr (älteste zuerst)",
             shortDefault = "Standard",
             shortRecentlyAdded = "Zuletzt",
             shortOldestAdded = "Älteste",
@@ -338,6 +352,8 @@ data class PlaylistStrings(
             shortAlbum = "Album",
             shortLongest = "Längste",
             shortShortest = "Kürzeste",
+            shortYearDesc = "Neueste Veröffentlichung",
+            shortYearAsc = "Älteste Veröffentlichung",
             oneSong = "1 Song",
             manySongs = "{count} Songs",
             onePlaylist = "1 Playlist",
@@ -456,6 +472,8 @@ data class PlaylistStrings(
             sortAlbumAsc = "Álbum (A–Z)",
             sortDurationDesc = "Duración (más largas primero)",
             sortDurationAsc = "Duración (más cortas primero)",
+            sortYearDesc = "Año de lanzamiento (más recientes primero)",
+            sortYearAsc = "Año de lanzamiento (más antiguas primero)",
             shortDefault = "Predeterminado",
             shortRecentlyAdded = "Recientes",
             shortOldestAdded = "Antiguas",
@@ -465,6 +483,8 @@ data class PlaylistStrings(
             shortAlbum = "Álbum",
             shortLongest = "Más largas",
             shortShortest = "Más cortas",
+            shortYearDesc = "Lanzamientos recientes",
+            shortYearAsc = "Lanzamientos antiguos",
             oneSong = "1 canción",
             manySongs = "{count} canciones",
             onePlaylist = "1 playlist",
@@ -583,6 +603,8 @@ data class PlaylistStrings(
             sortAlbumAsc = "Album (A–Z)",
             sortDurationDesc = "Durée (les plus longs d'abord)",
             sortDurationAsc = "Durée (les plus courts d'abord)",
+            sortYearDesc = "Année de sortie (les plus récents d'abord)",
+            sortYearAsc = "Année de sortie (les plus anciens d'abord)",
             shortDefault = "Par défaut",
             shortRecentlyAdded = "Récents",
             shortOldestAdded = "Anciens",
@@ -592,6 +614,8 @@ data class PlaylistStrings(
             shortAlbum = "Album",
             shortLongest = "Plus longs",
             shortShortest = "Plus courts",
+            shortYearDesc = "Sorties récentes",
+            shortYearAsc = "Sorties anciennes",
             oneSong = "{count} titre",
             manySongs = "{count} titres",
             onePlaylist = "{count} playlist",
@@ -710,6 +734,8 @@ data class PlaylistStrings(
             sortAlbumAsc = "Álbum (A–Z)",
             sortDurationDesc = "Duração (mais longas primeiro)",
             sortDurationAsc = "Duração (mais curtas primeiro)",
+            sortYearDesc = "Ano de lançamento (mais recentes primeiro)",
+            sortYearAsc = "Ano de lançamento (mais antigas primeiro)",
             shortDefault = "Padrão",
             shortRecentlyAdded = "Recentes",
             shortOldestAdded = "Antigas",
@@ -719,6 +745,8 @@ data class PlaylistStrings(
             shortAlbum = "Álbum",
             shortLongest = "Mais longas",
             shortShortest = "Mais curtas",
+            shortYearDesc = "Lançamentos recentes",
+            shortYearAsc = "Lançamentos antigos",
             oneSong = "{count} música",
             manySongs = "{count} músicas",
             onePlaylist = "{count} playlist",
@@ -837,6 +865,8 @@ data class PlaylistStrings(
             sortAlbumAsc = "Album (A–Z)",
             sortDurationDesc = "Durata (prima i più lunghi)",
             sortDurationAsc = "Durata (prima i più brevi)",
+            sortYearDesc = "Anno di uscita (prima i più recenti)",
+            sortYearAsc = "Anno di uscita (prima i meno recenti)",
             shortDefault = "Predefinito",
             shortRecentlyAdded = "Recenti",
             shortOldestAdded = "Meno recenti",
@@ -846,6 +876,8 @@ data class PlaylistStrings(
             shortAlbum = "Album",
             shortLongest = "Più lunghi",
             shortShortest = "Più brevi",
+            shortYearDesc = "Uscite recenti",
+            shortYearAsc = "Uscite meno recenti",
             oneSong = "1 brano",
             manySongs = "{count} brani",
             onePlaylist = "1 playlist",

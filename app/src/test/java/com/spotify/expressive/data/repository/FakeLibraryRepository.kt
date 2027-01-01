@@ -2,6 +2,7 @@ package com.spotify.expressive.data.repository
 
 import com.spotify.expressive.domain.model.Page
 import com.spotify.expressive.domain.model.Playlist
+import com.spotify.expressive.domain.model.PlaylistOrderPlan
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.model.UserProfile
 import com.spotify.expressive.domain.repository.LibraryRepository
@@ -25,6 +26,8 @@ internal class FakeLibraryRepository : LibraryRepository by unsupported() {
     var listError: Throwable? = null
     var isLikedStateUnknown = false
 
+    var onSaveOrder: suspend (plan: PlaylistOrderPlan, onStep: (Int, Int) -> Unit) -> Result<Unit> = { _, _ -> Result.success(Unit) }
+
     override val playlistTrackEvents = MutableSharedFlow<PlaylistTrackChangeEvent>()
     override val playlistChanges = MutableSharedFlow<Pair<String, String>>()
 
@@ -46,6 +49,8 @@ internal class FakeLibraryRepository : LibraryRepository by unsupported() {
             page(contents[id].orEmpty(), offset, limit)
         }
     }
+
+    override suspend fun savePlaylistOrder(plan: PlaylistOrderPlan, onStep: (done: Int, total: Int) -> Unit) = onSaveOrder(plan, onStep)
 
     private fun <T> page(all: List<T>, offset: Int, limit: Int): Page<T> {
         val items = all.drop(offset).take(limit)

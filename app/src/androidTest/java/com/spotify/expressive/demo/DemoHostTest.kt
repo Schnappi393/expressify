@@ -16,9 +16,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.spotify.expressive.SpotifyApplication
 import com.spotify.expressive.data.audio.SleepTimerManager
+import com.spotify.expressive.data.repository.BackgroundPlaylistOrderSaver
 import com.spotify.expressive.data.repository.CachedPlaylistIndexRepository
+import com.spotify.expressive.data.repository.LocalPlaylistVersionRepository
 import com.spotify.expressive.ui.MainScaffold
 import com.spotify.expressive.ui.diagnostics.DiagnosticsSheet
+import com.spotify.expressive.ui.library.PlaylistSortOption
 import com.spotify.expressive.ui.player.PlayerViewModel
 import com.spotify.expressive.ui.theme.ExpressiveDynamicTheme
 import org.junit.Assume.assumeTrue
@@ -57,7 +60,16 @@ class DemoHostTest {
             json = container.json,
             scope = container.appScope,
         )
+        val playlistVersions = LocalPlaylistVersionRepository(
+            libraryRepository = library,
+            directory = File(context.cacheDir, "demo_playlist_versions").apply { deleteRecursively() },
+            json = container.json,
+            scope = container.appScope,
+        )
         val newReleases = DemoNewReleasesRepository(data)
+        val orderSaver = BackgroundPlaylistOrderSaver(library, container.appScope) { playlistId ->
+            container.settingsRepository.setPlaylistSortOption(playlistId, PlaylistSortOption.DEFAULT.name)
+        }
         container.listeningHistoryRepository.mergeSpotifyRecentPlays(data.recentPlays)
 
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
@@ -92,6 +104,8 @@ class DemoHostTest {
                             lyricsTranslationManager = container.lyricsTranslationManager,
                             listeningHistoryRepository = container.listeningHistoryRepository,
                             playlistIndexRepository = playlistIndex,
+                            playlistVersionRepository = playlistVersions,
+                            playlistOrderSaver = orderSaver,
                             musicAlarmManager = container.musicAlarmManager,
                             podcastEpisodeMonitor = container.podcastEpisodeMonitor,
                             backupRepository = container.backupRepository,

@@ -75,6 +75,8 @@ interface SpotifyApiService {
         @Query("limit") limit: Int = 100,
         @Query("offset") offset: Int = 0,
         @Query("additional_types") additionalTypes: String = "track,episode",
+        /** Nur mit einem Land sagt Spotify, ob sich ein Song abspielen lässt. */
+        @Query("market") market: String? = null,
         @Header("Cache-Control") cacheControl: String? = null,
     ): PagingObject<PlaylistTrackDto>
 
@@ -136,6 +138,20 @@ interface SpotifyApiService {
         @Body body: ReorderPlaylistItemsRequest,
     ): Response<SnapshotResponseDto>
 
+    /** Wie [reorderPlaylistItems] mit fertigem Body: So lässt sich verhindern, dass OkHttp ihn nach einem Abbruch noch einmal schickt. */
+    @PUT("playlists/{playlist_id}/items")
+    suspend fun movePlaylistItemsOnce(
+        @Path("playlist_id") playlistId: String,
+        @Body body: RequestBody,
+    ): Response<SnapshotResponseDto>
+
+    /** Wie [addItemsToPlaylist] mit fertigem Body, siehe [movePlaylistItemsOnce]. */
+    @POST("playlists/{playlist_id}/items")
+    suspend fun addPlaylistItemsOnce(
+        @Path("playlist_id") playlistId: String,
+        @Body body: RequestBody,
+    ): Response<SnapshotResponseDto>
+
     @PUT("playlists/{playlist_id}/tracks")
     suspend fun reorderPlaylistTracks(
         @Path("playlist_id") playlistId: String,
@@ -194,6 +210,7 @@ interface SpotifyApiService {
     suspend fun getSavedTracks(
         @Query("limit") limit: Int = 50,
         @Query("offset") offset: Int = 0,
+        @Query("market") market: String? = null,
         @Header("Cache-Control") cacheControl: String? = null,
     ): PagingObject<SavedTrackDto>
 

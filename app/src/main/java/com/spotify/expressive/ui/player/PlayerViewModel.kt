@@ -193,6 +193,11 @@ class PlayerViewModel(
     private val _remoteVolumeOverlay = MutableStateFlow<RemoteVolumeOverlayState?>(null)
     val remoteVolumeOverlay: StateFlow<RemoteVolumeOverlayState?> = _remoteVolumeOverlay.asStateFlow()
 
+    private val _playbackStarts = MutableStateFlow(0)
+
+    /** Zählt jeden Start durch den Nutzer. Wer Songs erst noch lädt, erkennt daran, dass er inzwischen etwas anderes hören will. */
+    val playbackStarts: StateFlow<Int> = _playbackStarts.asStateFlow()
+
     private val _snackbarMessages = MutableSharedFlow<PlaybackAlert>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<PlaybackAlert> = _snackbarMessages.asSharedFlow()
 
@@ -739,6 +744,7 @@ class PlayerViewModel(
         shuffle: Boolean,
         isCompleteTrackList: Boolean = true,
     ) {
+        _playbackStarts.value++
         contextTracksFetchJob?.cancel()
         val oldTracks = contextTracks.value
         val isSwitchingSession = oldTracks.isNotEmpty() && (
@@ -1367,6 +1373,7 @@ class PlayerViewModel(
     }
 
     fun playQueueTrack(track: Track, index: Int) {
+        _playbackStarts.value++
         val currentQueue = _queueState.value.queue
         val userQueued = userQueuedTracks.value
         val activeCtx = activeContextUri

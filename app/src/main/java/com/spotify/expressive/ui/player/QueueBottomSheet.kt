@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -29,11 +31,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.spotify.expressive.data.settings.LocalAppSettings
 import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
 import androidx.compose.material3.toShape
@@ -47,12 +51,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.model.QueueState
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.formatDuration
 import com.spotify.expressive.ui.i18n.LocalAppStrings
+import com.spotify.expressive.ui.i18n.collectionTexts
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playerTexts
 
@@ -65,6 +71,7 @@ fun QueueBottomSheet(
     onRefresh: () -> Unit,
     onPlayQueueTrack: (Track, Int) -> Unit,
     onDismiss: () -> Unit,
+    onSaveAsPlaylist: (() -> Unit)? = null,
 ) {
     val sheetState = rememberExpandedModalSheetState()
     val haptics = LocalHapticFeedback.current
@@ -87,6 +94,7 @@ fun QueueBottomSheet(
             isLoading = isLoading,
             onRefresh = onRefresh,
             onPlayQueueTrack = onPlayQueueTrack,
+            onSaveAsPlaylist = onSaveAsPlaylist,
             showHeader = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -110,6 +118,8 @@ fun QueueContent(
     onPlayQueueTrack: (Track, Int) -> Unit,
     showHeader: Boolean = true,
     modifier: Modifier = Modifier,
+    /** `null`, solange es nichts zu speichern gibt. */
+    onSaveAsPlaylist: (() -> Unit)? = null,
 ) {
     val texts = LocalAppStrings.current.playerTexts
     val haptics = LocalHapticFeedback.current
@@ -122,11 +132,12 @@ fun QueueContent(
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
                     Surface(
                         shape = MaterialShapes.Cookie9Sided.toShape(),
@@ -145,7 +156,14 @@ fun QueueContent(
                         Text(
                             text = texts.queueTitle,
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            // Neben zwei Knöpfen ist auf schmalen Handys wenig Platz
+                            autoSize = TextAutoSize.StepBased(
+                                minFontSize = 14.sp,
+                                maxFontSize = MaterialTheme.typography.titleLarge.fontSize,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = if (queueState.queue.isNotEmpty()) {
@@ -155,6 +173,22 @@ fun QueueContent(
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (onSaveAsPlaylist != null) {
+                    val hapticsEnabled = LocalAppSettings.current.hapticFeedbackEnabled
+                    FilledTonalIconButton(
+                        onClick = {
+                            if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            onSaveAsPlaylist()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            contentDescription = LocalAppStrings.current.collectionTexts.saveQueue,
                         )
                     }
                 }

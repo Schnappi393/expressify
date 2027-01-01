@@ -16,10 +16,14 @@ import com.spotify.expressive.data.repository.entriesToRestore
 import com.spotify.expressive.data.repository.playlistPositionsOf
 import com.spotify.expressive.data.repository.sanitizePlaylistDescription
 import com.spotify.expressive.data.settings.SettingsRepository
+import com.spotify.expressive.domain.model.LoadedPlaylist
 import com.spotify.expressive.domain.model.Playlist
+import com.spotify.expressive.domain.model.PlaylistArrangement
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.PlaylistChangedException
 import com.spotify.expressive.domain.repository.PlaylistRestrictedException
+import com.spotify.expressive.domain.repository.PlaylistVersionRepository
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playlistActionTexts
@@ -27,6 +31,7 @@ import com.spotify.expressive.ui.navigation.PlaylistDetailRoute
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +53,8 @@ enum class PlaylistSortOption {
     ALBUM_ASC,
     DURATION_DESC,
     DURATION_ASC,
+    RELEASE_YEAR_DESC,
+    RELEASE_YEAR_ASC,
 }
 
 @Immutable
@@ -95,6 +102,10 @@ data class PlaylistDetailUiState(
     val snapshotId: String? = null,
     val errorMessage: String? = null,
     val isPermissionError: Boolean = false,
+    /** Spotify hat wirklich jede Seite geliefert. Nur dann lässt sich [originalTracks] mit einem früheren Stand vergleichen. */
+    val isContentConfirmed: Boolean = false,
+    /** Spotify hat nicht alle Lieblingssongs geliefert, zum Beispiel ohne Netz. */
+    val hasMissingLikedSongs: Boolean = false,
 ) {
     /** Gesamtlaufzeit aller geladenen Tracks/Episoden in Millisekunden. */
     val totalDurationMs: Long
@@ -110,6 +121,7 @@ class PlaylistDetailViewModel(
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
     private val listeningHistoryRepository: ListeningHistoryRepository? = null,
+    private val playlistVersionRepository: PlaylistVersionRepository? = null,
 ) : ViewModel() {
 
     private val sortStorageKey: String = if (route.isLikedSongs) LIKED_SONGS_SORT_KEY else route.playlistId
@@ -217,6 +229,19 @@ class PlaylistDetailViewModel(
             }
         }
 
+        if (!route.isLikedSongs) {
+            viewModelScope.launch {
+                libraryRepository.arrangedPlaylists.collect { (playlistId, arrangement) ->
+                    if (playlistId != route.playlistId) return@collect
+                    if (arrangement != null) showSavedOrder(arrangement)
+                    // Ein Ladevorgang von vorher brächte sonst die alte Reihenfolge zurück
+                    if (arrangement == null || loadJob?.isActive == true) {
+                        load(forceRefresh = true, showLoadingIndicator = false)
+                    }
+                }
+            }
+        }
+
         // Sofortige optimistische Aktualisierung + Cache-freier Reload bei Änderungen an dieser Playlist
         if (!route.isLikedSongs) {
             viewModelScope.launch {
@@ -249,6 +274,8 @@ class PlaylistDetailViewModel(
                                 originalTracks = nextOriginal,
                                 tracks = sortTracks(nextOriginal, current.sortOption),
                                 totalTrackCount = nextOriginal.size,
+                                // Spotify lehnt Verschiebungen ab, deren Stand mehr als 20 Änderungen alt ist
+                                snapshotId = event.snapshotId ?: current.snapshotId,
                             )
                         }
                     }
@@ -520,6 +547,7 @@ class PlaylistDetailViewModel(
                                 likedTrackIds = ids.toSet(),
                                 canModifyPlaylist = true,
                                 errorMessage = null,
+                                hasMissingLikedSongs = firstPage.fallbackReason != null,
                             )
                         }
 
@@ -530,7 +558,11 @@ class PlaylistDetailViewModel(
                                 val currentOffset = nextOffset
                                 if (!visitedOffsets.add(currentOffset)) break
                                 val nextPage = fetchLikedPageWithRetry(offset = currentOffset, limit = 50) ?: break
-                                if (nextPage.rawPageSize <= 0 && nextPage.items.isEmpty()) break
+                                if (nextPage.rawPageSize <= 0 && nextPage.items.isEmpty()) {
+                                    // Ohne Gesamtzahl kam keine Antwort; mit ihr ist das Ende nur früher erreicht als erwartet
+                                    if (nextPage.total > 0) nextOffset = null
+                                    break
+                                }
                                 if (nextPage.items.isNotEmpty()) {
                                     accumulated.addAll(nextPage.items)
                                     nextPage.items.forEach { ids.add(it.id) }
@@ -549,6 +581,9 @@ class PlaylistDetailViewModel(
                                         isLoadingMoreTracks = hasMore,
                                     )
                                 }
+                            }
+                            if (nextOffset != null && accumulated.size < MAX_PAGINATED_TRACKS) {
+                                _uiState.update { it.copy(hasMissingLikedSongs = true) }
                             }
                         } finally {
                             _uiState.update { it.copy(isLoadingMoreTracks = false) }
@@ -575,6 +610,7 @@ class PlaylistDetailViewModel(
                         }
                     }
             } else {
+                val startedAt = System.currentTimeMillis()
                 val userDeferred = async { libraryRepository.currentUser().getOrNull() }
                 val metaDeferred = async { libraryRepository.playlist(route.playlistId, forceRefresh = forceRefresh) }
                 val inLibraryDeferred = async { libraryRepository.isPlaylistInLibrary(route.playlistId) }
@@ -637,6 +673,7 @@ class PlaylistDetailViewModel(
                     null
                 }
                 val hasMoreInitially = nextOffset != null && accumulated.size < MAX_PAGINATED_TRACKS
+                var hasFallbackPage = firstPage?.fallbackReason != null
 
                 // Seite 1 (erste 100 Songs) sofort anzeigen, damit die Playlist ohne Wartezeit öffnet
                 _uiState.update { current ->
@@ -669,6 +706,7 @@ class PlaylistDetailViewModel(
                             tracksError?.takeIf { immutable.isEmpty() }
                                 ?.let { currentAppStrings.errorText(it, currentAppStrings.playlistActionTexts.playlistLoadFailed) }
                         },
+                        isContentConfirmed = false,
                     )
                 }
 
@@ -692,6 +730,7 @@ class PlaylistDetailViewModel(
                             limit = 100,
                             forceRefresh = forceRefresh,
                         ) ?: break
+                        hasFallbackPage = hasFallbackPage || nextPage.fallbackReason != null
                         // Schutz gegen Endlosschleifen bei leeren Seiten
                         if (nextPage.rawPageSize <= 0 && nextPage.items.isEmpty()) break
                         if (nextPage.items.isNotEmpty()) {
@@ -725,6 +764,21 @@ class PlaylistDetailViewModel(
                             totalTrackCount = maxOf(current.originalTracks.size, current.totalTrackCount.takeIf { current.originalTracks.isEmpty() } ?: current.originalTracks.size),
                         )
                     }
+                }
+                val loaded = playlist?.let {
+                    LoadedPlaylist(
+                        playlist = it,
+                        tracks = accumulated.toList(),
+                        receivedCount = loadedRaw,
+                        reportedCount = expectedTotal,
+                        hasGaps = firstPage == null || nextOffset != null || hasFallbackPage,
+                        accountId = currentUserId,
+                        startedAt = startedAt,
+                    )
+                }
+                if (loaded?.isComplete == true) {
+                    _uiState.update { it.copy(isContentConfirmed = true) }
+                    if (canModify && !isRestoring) playlistVersionRepository?.remember(loaded)
                 }
                 initialLikedJob?.join()
             }
@@ -834,6 +888,7 @@ class PlaylistDetailViewModel(
             }
 
             apiResult.onFailure { err ->
+                reloadIfChanged(err)
                 val isPerm = err is HttpException && (err.code() == 403 || err.code() == 401)
                 _uiState.update { state ->
                     state.copy(
@@ -877,7 +932,39 @@ class PlaylistDetailViewModel(
     /**
      * Stellt einen zuvor entfernten Song an seiner ursprünglichen Position wieder her ("Rückgängig").
      */
-    fun undoRemoveTrack(track: Track, originalIndex: Int) = undoRemoveTracks(listOf(originalIndex to track))
+    suspend fun undoRemoveTrack(track: Track, originalIndex: Int, onError: (String) -> Unit) =
+        undoRemoveTracks(listOf(originalIndex to track), onError)
+
+    /** Solange „Rückgängig“ Songs einzeln zurückholt, ist jeder geladene Inhalt nur ein Zwischenstand. */
+    private var isRestoring = false
+
+    /** In Spotify steht jetzt genau das, was die Sortierung zeigte: Beim Zurückstellen auf die Standard-Reihenfolge springt nichts. */
+    private fun showSavedOrder(arrangement: PlaylistArrangement) {
+        val tracks = arrangement.entries.mapNotNull { it.track }
+        _uiState.update {
+            it.copy(
+                originalTracks = tracks,
+                tracks = tracks,
+                totalTrackCount = tracks.size,
+                sortOption = PlaylistSortOption.DEFAULT,
+                snapshotId = arrangement.snapshotId ?: it.snapshotId,
+                isContentConfirmed = true,
+            )
+        }
+    }
+
+    /** Die Liste passt nicht mehr zu Spotify: neu laden, sonst scheitert jeder weitere Versuch genauso. */
+    private fun reloadIfChanged(error: Throwable) {
+        if (error is PlaylistChangedException) load(forceRefresh = true, showLoadingIndicator = false)
+    }
+
+    /** Ordnet [tracks] so, wie die Seite sie mit der gewählten Sortierung zeigt, und nennt die bisherigen Plätze. */
+    fun displayOrderOf(tracks: List<Track>): List<Int> = PlaylistTrackSorter.sortedIndices(
+        tracks = tracks,
+        option = _uiState.value.sortOption,
+        isLikedSongs = route.isLikedSongs,
+        mostPlayedIndex = ::currentMostPlayedIndex,
+    )
 
     private fun sortTracks(tracks: List<Track>, option: PlaylistSortOption): List<Track> =
         PlaylistTrackSorter.sort(
@@ -1012,6 +1099,7 @@ class PlaylistDetailViewModel(
                         tracks = sortTracks(previous, state.sortOption),
                     )
                 }
+                reloadIfChanged(err)
                 onError(currentAppStrings.errorText(err, currentAppStrings.playlistActionTexts.orderNotSaved))
             }
         }
@@ -1054,6 +1142,7 @@ class PlaylistDetailViewModel(
                 onDone(duplicates.size)
             }.onFailure { err ->
                 _uiState.update { it.copy(isBusyManagementAction = false, managementStatusText = null) }
+                reloadIfChanged(err)
                 onError(currentAppStrings.errorText(err, currentAppStrings.playlistActionTexts.duplicatesNotRemoved))
             }
         }
@@ -1137,6 +1226,7 @@ class PlaylistDetailViewModel(
                         likedTrackIds = if (state.isLikedSongs) state.likedTrackIds + removeIds else state.likedTrackIds,
                     )
                 }
+                reloadIfChanged(err)
                 onError(currentAppStrings.errorText(err, currentAppStrings.playlistActionTexts.songsNotRemoved))
             }
         }
@@ -1144,8 +1234,9 @@ class PlaylistDetailViewModel(
 
     /**
      * Stellt mehrere per Mehrfachauswahl entfernte Songs an ihren ursprünglichen Positionen wieder her ("Rückgängig").
+     * Das Angebot dazu bleibt nach dem Verlassen der Seite noch stehen; auch dann muss jeder Song zurückkommen.
      */
-    fun undoRemoveTracks(removedEntries: List<Pair<Int, Track>>) {
+    suspend fun undoRemoveTracks(removedEntries: List<Pair<Int, Track>>, onError: (String) -> Unit) {
         if (removedEntries.isEmpty()) return
         val current = _uiState.value
         val toRestore = entriesToRestore(current.originalTracks, removedEntries, copiesAfterRemoval)
@@ -1173,22 +1264,40 @@ class PlaylistDetailViewModel(
             )
         }
 
-        viewModelScope.launch {
-            if (current.isLikedSongs) {
-                toRestore.forEach { (_, track) ->
-                    libraryRepository.setLiked(track.id, true)
-                }
-            } else {
-                toRestore.forEach { (idx, track) ->
-                    libraryRepository.addTrackToPlaylist(
-                        playlistId = route.playlistId,
-                        trackUri = track.uri,
-                        track = track,
-                        position = idx.coerceAtLeast(0),
-                    )
+        isRestoring = true
+        val failures = try {
+            withContext(NonCancellable) {
+                toRestore.mapNotNull { (idx, track) ->
+                    val result = if (current.isLikedSongs) {
+                        libraryRepository.setLiked(track.id, true)
+                    } else {
+                        libraryRepository.addTrackToPlaylist(
+                            playlistId = route.playlistId,
+                            trackUri = track.uri,
+                            track = track,
+                            position = idx.coerceAtLeast(0),
+                        )
+                    }
+                    result.exceptionOrNull()?.let { track to it }
                 }
             }
+        } finally {
+            isRestoring = false
         }
+        if (failures.isEmpty()) return
+
+        // Was nicht zurückkam, darf auch nicht so aussehen
+        _uiState.update { state ->
+            val kept = state.originalTracks.filterNot { track -> failures.any { it.first === track } }
+            val failedIds = failures.map { it.first.id }.toSet()
+            state.copy(
+                originalTracks = kept,
+                tracks = sortTracks(kept, state.sortOption),
+                totalTrackCount = (state.totalTrackCount - (state.originalTracks.size - kept.size)).coerceAtLeast(kept.size),
+                likedTrackIds = if (state.isLikedSongs) state.likedTrackIds - failedIds else state.likedTrackIds,
+            )
+        }
+        onError(currentAppStrings.errorText(failures.first().second, currentAppStrings.playlistActionTexts.songsNotAdded))
     }
 
     fun duplicateCurrentPlaylist(
@@ -1261,6 +1370,7 @@ class PlaylistDetailViewModel(
             libraryRepository: LibraryRepository,
             settingsRepository: SettingsRepository,
             listeningHistoryRepository: ListeningHistoryRepository? = null,
+            playlistVersionRepository: PlaylistVersionRepository? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -1269,6 +1379,7 @@ class PlaylistDetailViewModel(
                     libraryRepository = libraryRepository,
                     settingsRepository = settingsRepository,
                     listeningHistoryRepository = listeningHistoryRepository,
+                    playlistVersionRepository = playlistVersionRepository,
                 ) as T
         }
     }

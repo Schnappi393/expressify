@@ -6,9 +6,13 @@ import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.AlbumDetail
 import com.spotify.expressive.domain.model.FollowedProfile
 import com.spotify.expressive.domain.model.Page
+import com.spotify.expressive.domain.model.PlayabilityCheck
 import com.spotify.expressive.domain.model.PlaybackDevice
 import com.spotify.expressive.domain.model.PlayerArtistRef
 import com.spotify.expressive.domain.model.Playlist
+import com.spotify.expressive.domain.model.PlaylistArrangement
+import com.spotify.expressive.domain.model.PlaylistEntry
+import com.spotify.expressive.domain.model.PlaylistOrderPlan
 import com.spotify.expressive.domain.model.PodcastEpisode
 import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.ProfileDetail
@@ -17,14 +21,19 @@ import com.spotify.expressive.domain.model.QueueState
 import com.spotify.expressive.domain.model.RecentPlayEntry
 import com.spotify.expressive.domain.model.SearchResults
 import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.domain.model.UnplayableReason
+import com.spotify.expressive.domain.model.UnplayableSong
 import com.spotify.expressive.domain.model.UserProfile
+import com.spotify.expressive.domain.model.moved
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaylistTrackChangeEvent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Bibliothek im Arbeitsspeicher. Mit [offline] schlagen alle Abrufe wie bei fehlendem Netz fehl. */
 class DemoLibraryRepository(
@@ -44,8 +53,30 @@ class DemoLibraryRepository(
     /** Lässt nur das Speichern und Entfernen von Alben scheitern, alles andere geht weiter. */
     var failsToSaveAlbums = false
 
+    /** So viele lokale Dateien stehen am Ende jeder Playlist; die App zeigt sie nicht. */
+    var localFileCount = 0
+
+    /** Dauer eines Schritts beim Ordnen und die Nummer des Schritts, der scheitert. */
+    var orderStepMs = 20L
+    var failingOrderStep: Int? = null
+
+    /** Songs, die Spotify nicht mehr abspielt, nach URI. */
+    val unplayable = HashMap<String, UnplayableReason>()
+
+    /** Weitere Fassungen von Songs, die nur die Suche kennt. */
+    val otherVersions = mutableListOf<Track>()
+
     /** Ersetzt den Abgleich der Alben, z. B. durch einen langsamen. */
     var onRefreshAlbums: suspend () -> Unit = {}
+
+    /** Hält das Laden von Playlist-Songs auf, solange ein Test das braucht. */
+    var onLoadPlaylistTracks: suspend () -> Unit = {}
+
+    /** Nach der ersten Seite kommen wie bei einem Netzfehler keine Lieblingssongs mehr. */
+    var failsToLoadMoreLikedSongs = false
+
+    /** So viele Songs kommen noch in der Playlist an, dann bricht das Hinzufügen mehrerer Songs ab; `null` = es klappt. */
+    var failsToAddAfter: Int? = null
     override val savedAlbums = MutableStateFlow(data.albums.take(3))
     override val albumSavedChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
 
@@ -57,6 +88,8 @@ class DemoLibraryRepository(
     override val showFollowChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
     override val episodeSavedChanges: Flow<Pair<String, Boolean>> get() = episodeChanges
     private val episodeChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
+
+    override val arrangedPlaylists = MutableSharedFlow<Pair<String, PlaylistArrangement?>>(extraBufferCapacity = 8)
 
     private suspend fun <T> load(block: () -> T): Result<T> {
         delay(NETWORK_DELAY_MS)
@@ -83,14 +116,19 @@ class DemoLibraryRepository(
 
     override suspend fun currentUser(): Result<UserProfile> = load { data.user }
     override suspend fun playlists(offset: Int, limit: Int) = load { page(playlists.filter { it.id in savedPlaylists }, offset, limit) }
-    override suspend fun likedTracks(offset: Int, limit: Int) = load { page(data.tracks.filter { it.id in liked }, offset, limit) }
+    override suspend fun likedTracks(offset: Int, limit: Int): Result<Page<Track>> = load {
+        if (failsToLoadMoreLikedSongs && offset > 0) return@load Page(emptyList(), total = 0, nextOffset = null)
+        page(data.tracks.filter { it.id in liked }, offset, limit)
+    }
     override suspend fun topTracks(limit: Int, timeRange: String) = load { data.tracks.drop(timeRange.length).take(limit) }
     override suspend fun topArtists(limit: Int, timeRange: String) = load { data.artists.take(limit) }
     override suspend fun recentlyPlayed(limit: Int) = load { data.recentPlays.map { it.track }.take(limit) }
     override suspend fun recentlyPlayedEntries(limit: Int): Result<List<RecentPlayEntry>> = load { data.recentPlays.take(limit) }
     override suspend fun playlist(id: String, forceRefresh: Boolean) = load { playlists.first { it.id == id } }
-    override suspend fun playlistTracks(id: String, offset: Int, limit: Int, forceRefresh: Boolean) =
-        load { page(contents[id].orEmpty(), offset, limit) }
+    override suspend fun playlistTracks(id: String, offset: Int, limit: Int, forceRefresh: Boolean): Result<Page<Track>> {
+        onLoadPlaylistTracks()
+        return load { page(contents[id].orEmpty(), offset, limit) }
+    }
 
     override suspend fun search(query: String): Result<SearchResults> = load {
         val q = query.trim()
@@ -103,6 +141,14 @@ class DemoLibraryRepository(
             shows = data.shows.filter { it.name.matches() },
             episodes = data.episodes.filter { it.name.matches() }.take(10),
         )
+    }
+
+    /** Findet einen Song, wenn sein Titel in der Abfrage vorkommt; der Künstler entscheidet bei gleichen Titeln. */
+    override suspend fun searchTracks(query: String, limit: Int) = load {
+        (otherVersions + data.tracks)
+            .filter { query.contains(it.name, ignoreCase = true) }
+            .sortedByDescending { track -> track.artists.any { query.contains(it, ignoreCase = true) } }
+            .take(limit)
     }
 
     override suspend fun isLiked(trackIds: List<String>) = load { trackIds.map { it in liked } }
@@ -201,7 +247,11 @@ class DemoLibraryRepository(
         Unit
     }
 
-    override suspend fun uploadPlaylistCover(playlistId: String, imageUri: Uri, oldCoverUrl: String?) = load { }
+    /** Bilder, die als neues Cover angekommen sind. */
+    val uploadedCovers = CopyOnWriteArrayList<Uri>()
+
+    override suspend fun uploadPlaylistCover(playlistId: String, imageUri: Uri, oldCoverUrl: String?) =
+        load { uploadedCovers += imageUri }
     override fun invalidateCoverImageCache(imageUrl: String?) = Unit
     override suspend fun isPlaylistInLibrary(playlistId: String) = load { playlistId in savedPlaylists }
     override suspend fun setPlaylistInLibrary(playlistId: String, saved: Boolean, playlistSnapshot: Playlist?) = load {
@@ -217,7 +267,11 @@ class DemoLibraryRepository(
     }
 
     override suspend fun addTracksToPlaylistBatch(playlistId: String, tracks: List<Track>) = load {
-        setContent(playlistId, contents[playlistId].orEmpty() + tracks)
+        setContent(playlistId, contents[playlistId].orEmpty() + tracks.take(failsToAddAfter ?: tracks.size))
+        if (failsToAddAfter != null) {
+            playlistChanges.tryEmit(playlistId to "batch_add_failed")
+            throw IOException("Connection reset")
+        }
         playlistChanges.tryEmit(playlistId to "batch_add_${tracks.size}")
         Unit
     }
@@ -237,6 +291,60 @@ class DemoLibraryRepository(
         setContent(playlistId, contents[playlistId].orEmpty().filterIndexed { index, _ -> index !in positions })
         playlistChanges.tryEmit(playlistId to "dedupe_${occurrences.size}")
         snapshotId
+    }
+
+    private fun arrangementOf(playlistId: String) = PlaylistArrangement(
+        entries = contents[playlistId].orEmpty().map { PlaylistEntry(uri = it.uri, track = it) } +
+            List(localFileCount) { PlaylistEntry(uri = "spotify:local:::datei$it:1", isLocal = true) },
+        snapshotId = snapshotOf(playlistId),
+    )
+
+    override suspend fun playlistArrangement(playlistId: String) = load { arrangementOf(playlistId) }
+
+    override suspend fun savePlaylistOrder(plan: PlaylistOrderPlan, onStep: (done: Int, total: Int) -> Unit): Result<Unit> {
+        var saved: PlaylistArrangement? = null
+        try {
+            plan.moves.forEachIndexed { step, move ->
+                delay(orderStepMs)
+                if (step + 1 == failingOrderStep) return Result.failure(IOException("Connection reset"))
+                setContent(plan.playlistId, arrangementOf(plan.playlistId).entries.moved(move).mapNotNull { it.track })
+                onStep(step + 1, plan.moves.size)
+            }
+            saved = arrangementOf(plan.playlistId)
+            return Result.success(Unit)
+        } finally {
+            arrangedPlaylists.tryEmit(plan.playlistId to saved)
+            playlistChanges.tryEmit(plan.playlistId to "arranged")
+        }
+    }
+
+    override fun checkPlayability(playlistId: String?): Flow<PlayabilityCheck> = flow {
+        val tracks = if (playlistId == null) data.tracks.filter { it.id in liked } else contents[playlistId].orEmpty()
+        var check = PlayabilityCheck(totalCount = tracks.size)
+        emit(check)
+        tracks.chunked(50).forEach { part ->
+            delay(NETWORK_DELAY_MS)
+            val found = part.mapNotNull { track -> unplayable[track.uri]?.let { UnplayableSong(track, it) } }
+            check = check.copy(
+                checkedCount = check.checkedCount + part.size,
+                songCount = check.songCount + part.size,
+                unplayable = (check.unplayable + found).distinctBy { it.track.uri },
+            )
+            emit(check)
+        }
+        emit(check.copy(isFinished = true))
+    }
+
+    override suspend fun replaceTrack(playlistId: String?, uri: String, replacement: Track) = load {
+        if (playlistId == null) {
+            liked += replacement.id
+            liked -= uri.substringAfterLast(':')
+            likedChanges.tryEmit(uri.substringAfterLast(':') to false)
+        } else {
+            setContent(playlistId, contents[playlistId].orEmpty().map { if (it.uri == uri) replacement else it })
+            playlistChanges.tryEmit(playlistId to "batch_replace")
+        }
+        Unit
     }
 
     override suspend fun duplicatePlaylist(sourceName: String, sourceDescription: String?, tracks: List<Track>) =

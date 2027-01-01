@@ -5,6 +5,7 @@ import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.PlaylistMatch
 import com.spotify.expressive.domain.repository.PlaylistTrackChangeEvent
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** Inhaltsverzeichnis einer Playlist: genug, um einen Song darin wiederzufinden. */
 @Serializable
@@ -18,6 +19,8 @@ data class PlaylistContents(
     val hiddenCount: Int = 0,
     /** Stand nach der letzten eigenen Änderung. */
     val ownSnapshotId: String? = null,
+    /** Spotify hat weniger Einträge geliefert, als die Playlist hat. */
+    @Transient val isPartial: Boolean = false,
 ) {
     private val uriSet by lazy { uris.toHashSet() }
     private val recordingSet by lazy { recordings.toHashSet().apply { remove("") } }

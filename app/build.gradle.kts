@@ -34,8 +34,8 @@ android {
         applicationId = "com.spotify.expressive"
         minSdk = 31
         targetSdk = 37
-        versionCode = 30
-        versionName = "1.11.0"
+        versionCode = 31
+        versionName = "1.12.0"
 
         ndk {
             // Moderne Android-12+-Smartphones (minSdk 31) nutzen 64-Bit ARM (arm64-v8a);

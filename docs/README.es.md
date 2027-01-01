@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#características)
-[![Release](https://img.shields.io/badge/Version-v1.11.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.11.0)
+[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurar-tu-propio-client-id-gratuito-de-spotify)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -68,6 +68,7 @@
 - **Herramientas avanzadas de playlists:** Crear playlists, editar nombre/descripción/portada (Android Photo Picker), reordenar arrastrando, selección múltiple, eliminar duplicados, duplicar y combinar playlists.
 - **Organización:** Ordenar por más escuchadas, recientes, nombre, cantidad de canciones o creador; vista de cuadrícula/lista, fijar playlists, carpetas locales, búsqueda rápida y paginación completa (1.000+ canciones).
 - **Smart Mixes y estadísticas:** Mezclas locales (Favoritos olvidados, Décadas, Artistas), Top 50, Audio DNA y resumen semanal con gráfico de 7 días y mapa de calor por horas.
+- **Restaurar, importar y diseñar:** Guarda el orden en Spotify, encuentra canciones que ya no suenan, recupera versiones anteriores, importa playlists desde texto/CSV y expórtalas, reproduce carpetas enteras, guarda la cola como playlist y diseña tus propias portadas.
 - **Podcasts:** Capítulos, velocidad de reproducción, progreso, notificaciones de nuevos episodios y botón **"Abrir vídeo en Spotify"** en el segundo exacto.
 - **Tarjetas para compartir y créditos:** Comparte frases de letras como imagen; consulta productores, compositores, sello, ISRC e info de Wikipedia.
 

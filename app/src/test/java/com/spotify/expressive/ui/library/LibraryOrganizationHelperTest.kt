@@ -111,4 +111,28 @@ class LibraryOrganizationHelperTest {
         assertEquals(listOf("p3", "p4", "p2", "p1", "p6"), org.regularPlaylists.map { it.id })
         assertEquals(listOf("p5", "p3", "p4", "p2", "p1", "p6"), org.orderedPlaylists.map { it.id })
     }
+
+    @Test
+    fun wholeFolderPlaysInTheOrderTheOpenFolderShows() {
+        val all = listOf(pl("p1", "D"), pl("p2", "C"), pl("p3", "B"), pl("p4", "A"), pl("p5", "E"))
+        val folder = LibraryFolder(id = "f", name = "Sport", playlistIds = listOf("p1", "p5", "p3", "p4", "weg"))
+        LibraryPlaylistSortOption.entries.forEach { option ->
+            val shown = LibraryOrganizationHelper.organizePlaylists(
+                allPlaylists = all,
+                sortOption = option,
+                lastPlayedTimestamps = emptyMap(),
+                pinnedIds = listOf("p5", "p2", "p3"),
+                folders = listOf(folder),
+                activeFolderId = "f",
+                query = "",
+            ).orderedPlaylists
+            val played = LibraryOrganizationHelper.folderPlaylists(
+                folder = folder,
+                sortedPlaylists = LibraryOrganizationHelper.sortPlaylists(all, option, emptyMap()),
+                pinnedIds = listOf("p5", "p2", "p3"),
+            )
+            assertEquals(option.name, shown, played)
+            assertEquals(listOf("p5", "p3"), played.take(2).map { it.id })
+        }
+    }
 }

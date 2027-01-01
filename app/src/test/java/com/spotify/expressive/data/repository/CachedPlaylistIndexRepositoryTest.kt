@@ -3,7 +3,9 @@ package com.spotify.expressive.data.repository
 import com.spotify.expressive.data.api.QuotaManager
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaylistMatch
+import com.spotify.expressive.domain.repository.PlaylistScan
 import com.spotify.expressive.domain.repository.PlaylistTrackChangeEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +21,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -337,6 +340,118 @@ class CachedPlaylistIndexRepositoryTest {
         library.playlists = List(40) { playlist("p$it", listOf(track("x"))) }
         library.beforeLoad = { delay(20L) }
         index().searchPlaylistsWith(track("x")).first { it.matches.size >= 4 }
+        val loaded = library.loads.size
+        delay(200L)
+        assertTrue("danach höchstens das bereits laufende Paar", library.loads.size <= loaded + 2)
+        assertTrue(library.loads.size < 40)
+    }
+
+    @Test
+    fun scanCollectsTheSongsOfAllEditablePlaylists() = test {
+        library.playlists = listOf(
+            playlist("own", listOf(track("1"), track("2"))),
+            playlist("shared", listOf(track("3")), ownerId = "friend").copy(collaborative = true),
+            playlist("foreign", listOf(track("4")), ownerId = "friend"),
+            playlist("empty", emptyList()),
+        ) + List(50) { playlist("p$it", listOf(track("x$it"))) }
+        val index = index()
+        val states = index.scanAllPlaylists().toList()
+        val songs = states.last().songs!!
+
+        assertTrue(track("1") in songs && track("2") in songs && track("3") in songs && track("x49") in songs)
+        assertFalse("Fremde Playlists zählen nicht", track("4") in songs)
+        assertTrue("Andere Ausgabe derselben Aufnahme", track("neu").copy(name = "SONG (1)", albumName = "Best of") in songs)
+        assertFalse("Gleicher Titel von jemand anderem", track("neu").copy(name = "Song 1", artists = listOf("Andere")) in songs)
+        assertTrue("Erst am Ende", states.dropLast(1).all { it.songs == null && !it.isFinished })
+        assertEquals(states.map { it.checkedCount }.sorted(), states.map { it.checkedCount })
+        assertEquals(PlaylistScan(53, 53, isFinished = true, songs = songs), states.last())
+
+        // Beim nächsten Mal fragt es nur noch nach geänderten Playlists
+        library.loads.clear()
+        library.playlists = library.playlists.map { if (it.id == "own") playlist("own", listOf(track("5")), snapshotId = "s1") else it }
+        val newest = index.scanAllPlaylists().toList().last().songs!!
+        assertEquals(listOf("own"), library.loads.toList())
+        assertTrue(track("5") in newest && track("1") !in newest)
+    }
+
+    @Test
+    fun scanGoesOnWithoutAnUnreadablePlaylist() = test {
+        library.playlists = List(6) { playlist("p$it", listOf(track("$it"))) }
+        library.beforeLoad = { id -> check(id != "p2") { "gesperrt" } }
+        val index = index()
+        val result = index.scanAllPlaylists().toList().last()
+        assertEquals(1, result.uncheckedCount)
+        assertEquals(5, result.checkedCount)
+        assertTrue(result.error is IllegalStateException)
+        assertTrue(track("5") in result.songs!!)
+        assertFalse(track("2") in result.songs!!)
+
+        library.beforeLoad = {}
+        library.loads.clear()
+        val repeated = index.scanAllPlaylists().toList().last()
+        assertEquals("Nur die fehlende wird nachgeholt", listOf("p2"), library.loads.toList())
+        assertEquals(0, repeated.uncheckedCount)
+        assertTrue(track("2") in repeated.songs!!)
+    }
+
+    @Test
+    fun scanWithoutConnectionGivesNoResult() = test {
+        library.playlists = List(20) { playlist("p$it", listOf(track("x"))) }
+        library.beforeLoad = { if (library.loads.size > 4) throw IOException("offline") }
+        val index = index()
+        val stopped = index.scanAllPlaylists().toList().last()
+        assertTrue(stopped.isFinished)
+        assertNull("Über die übrigen Playlists ist nichts bekannt", stopped.songs)
+        assertEquals(20, stopped.checkedCount + stopped.uncheckedCount)
+        assertTrue(library.loads.size < 20)
+
+        library.beforeLoad = {}
+        library.listError = IOException("offline")
+        library.loads.clear()
+        val outdated = index.scanAllPlaylists().toList().last()
+        assertNull("Die Liste der Playlists ist nur der alte Stand", outdated.songs)
+        assertTrue(outdated.error is IOException)
+        assertTrue(library.loads.isEmpty())
+    }
+
+    @Test
+    fun scanStopsAtTheLimit() = test {
+        library.playlists = List(20) { playlist("p$it", listOf(track("x"))) }
+        library.beforeLoad = { if (library.loads.size == 4) QuotaManager.markQuotaExceeded(60L) }
+        val index = index()
+        val result = index.scanAllPlaylists().toList().last()
+        assertNull(result.songs)
+        assertEquals(4, library.loads.size)
+        assertEquals(16, result.uncheckedCount)
+    }
+
+    @Test
+    fun scanOfKnownPlaylistsSurvivesTheLimit() = test {
+        library.playlists = List(4) { playlist("p$it", listOf(track("x"))) }
+        val index = index()
+        index.scanAllPlaylists().toList()
+        QuotaManager.markQuotaExceeded(60L)
+        assertTrue(track("x") in index.scanAllPlaylists().toList().last().songs!!)
+    }
+
+    @Test
+    fun partlyLoadedPlaylistCountsAsUnchecked() = test {
+        library.playlists = listOf(playlist("p", List(150) { track("$it") }))
+        val cut = object : LibraryRepository by library {
+            override suspend fun playlistTracks(id: String, offset: Int, limit: Int, forceRefresh: Boolean) =
+                library.playlistTracks(id, offset, limit, forceRefresh).map { it.copy(nextOffset = null) }
+        }
+        val index = CachedPlaylistIndexRepository(cut, folder.root.resolve("index"), json, scope, searchPauseMs = 1L)
+        val result = index.scanAllPlaylists().toList().last()
+        assertEquals(1, result.uncheckedCount)
+        assertTrue(track("99") in result.songs!!)
+    }
+
+    @Test
+    fun closingEndsTheScan() = test {
+        library.playlists = List(40) { playlist("p$it", listOf(track("x"))) }
+        library.beforeLoad = { delay(20L) }
+        index().scanAllPlaylists().first { it.checkedCount >= 4 }
         val loaded = library.loads.size
         delay(200L)
         assertTrue("danach höchstens das bereits laufende Paar", library.loads.size <= loaded + 2)

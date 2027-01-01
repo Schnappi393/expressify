@@ -130,7 +130,11 @@ object PlaylistMostPlayedHelper {
         val score: TrackMostPlayedScore,
     )
 
-    fun sortByMostPlayed(tracks: List<Track>, index: MostPlayedIndex): List<Track> {
+    fun sortByMostPlayed(tracks: List<Track>, index: MostPlayedIndex): List<Track> =
+        indicesByMostPlayed(tracks, index).map { tracks[it] }
+
+    /** Wie [sortByMostPlayed], nennt aber die bisherigen Plätze. */
+    fun indicesByMostPlayed(tracks: List<Track>, index: MostPlayedIndex): List<Int> {
         if (tracks.isEmpty()) return emptyList()
         val scored = tracks.mapIndexed { idx, track ->
             ScoredTrack(
@@ -146,6 +150,6 @@ object PlaylistMostPlayedHelper {
                 .thenByDescending { it.score.spotifyTopScore }
                 .thenByDescending { it.score.lastPlayedEpochMs }
                 .thenBy { it.index },
-        ).map { it.track }.toList()
+        ).map { it.index }
     }
 }

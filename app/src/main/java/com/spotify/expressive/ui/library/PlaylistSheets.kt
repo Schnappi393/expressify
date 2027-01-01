@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -59,8 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,10 +67,15 @@ import com.spotify.expressive.data.repository.sanitizePlaylistDescription
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
+import com.spotify.expressive.ui.cover.CoverDesignerScreen
+import com.spotify.expressive.ui.cover.CoverSourceButtons
+import com.spotify.expressive.ui.cover.rememberSelectedCover
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.playlistActionTexts
 import com.spotify.expressive.ui.i18n.playlistTexts
+import com.spotify.expressive.ui.transfer.PlaylistImportEntry
 import kotlinx.coroutines.delay
+import java.util.UUID
 
 /**
  * Material 3 Expressive BottomSheet zum Erstellen einer neuen Playlist direkt in der Bibliothek:
@@ -90,6 +91,7 @@ fun CreatePlaylistBottomSheet(
     onDismiss: () -> Unit,
     onCreate: (name: String, description: String, isPublic: Boolean) -> Unit,
     onReAuthenticate: (() -> Unit)? = null,
+    onImport: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     val actionTexts = strings.playlistActionTexts
@@ -154,6 +156,9 @@ fun CreatePlaylistBottomSheet(
                     )
                 }
             }
+
+            // Steht über dem Namensfeld, weil die Tastatur alles darunter verdeckt
+            if (onImport != null) PlaylistImportEntry(onClick = onImport, enabled = !isSubmitting)
 
             OutlinedTextField(
                 value = name,
@@ -307,8 +312,8 @@ fun CreatePlaylistBottomSheet(
 
 /**
  * Material 3 Expressive BottomSheet zum Bearbeiten eigener Playlists:
- * - Großes zentrales Cover mit "Cover ändern"-Overlay & modernem Android Photo Picker (`PickVisualMedia.ImageOnly`)
- * - Live-Vorschau des gewählten Bildes vor dem Upload
+ * - Großes zentrales Cover, darunter „Foto wählen“ (Android Photo Picker, `PickVisualMedia.ImageOnly`) und „Cover gestalten“
+ * - Live-Vorschau des neuen Covers vor dem Upload
  * - Bearbeitbare Felder für Name & bereinigte Beschreibung (niemals `"null"`)
  * - Direkt-Button zum Aktualisieren der `ugc-image-upload`-Berechtigung bei HTTP 401/403
  */
@@ -334,7 +339,9 @@ fun EditPlaylistBottomSheet(
     val sanitizedInitialDesc = remember(initialDescription) { initialDescription.sanitizePlaylistDescription() }
     var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
     var description by rememberSaveable(sanitizedInitialDesc) { mutableStateOf(sanitizedInitialDesc) }
-    var selectedCoverUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedCoverUri by rememberSelectedCover()
+    var isDesigningCover by rememberSaveable { mutableStateOf(false) }
+    val designerKey = rememberSaveable { UUID.randomUUID().toString() }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -343,6 +350,7 @@ fun EditPlaylistBottomSheet(
             selectedCoverUri = uri
         }
     }
+    val choosePhoto = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
     val hasChanges = name.trim() != initialName.trim() ||
         description.sanitizePlaylistDescription() != sanitizedInitialDesc ||
@@ -397,7 +405,7 @@ fun EditPlaylistBottomSheet(
                 }
             }
 
-            // Großes zentrales Cover mit "Cover ändern"-Overlay
+            // Großes zentrales Cover, darunter die beiden Wege zu einem neuen
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -408,11 +416,9 @@ fun EditPlaylistBottomSheet(
                     modifier = Modifier
                         .size(180.dp)
                         .clip(coverShape)
-                        .clickable(enabled = !isSaving) {
+                        .clickable(enabled = !isSaving, onClickLabel = actionTexts.changeCover) {
                             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
+                            choosePhoto()
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -432,47 +438,9 @@ fun EditPlaylistBottomSheet(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-
-                    // Sanfter Scrim + gut sichtbares "Cover ändern"-Overlay
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.Transparent,
-                                    0.50f to Color.Black.copy(alpha = 0.16f),
-                                    1.0f to Color.Black.copy(alpha = 0.72f),
-                                ),
-                            ),
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PhotoCamera,
-                                contentDescription = actionTexts.changeCover,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = actionTexts.changeCover,
-                                style = MaterialTheme.typography.labelLargeEmphasized,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
                 }
+
+                CoverSourceButtons(isEnabled = !isSaving, onChoosePhoto = choosePhoto, onDesign = { isDesigningCover = true })
 
                 if (selectedCoverUri != null) {
                     Row(
@@ -585,6 +553,18 @@ fun EditPlaylistBottomSheet(
                 }
             }
         }
+    }
+
+    if (isDesigningCover) {
+        CoverDesignerScreen(
+            sessionKey = designerKey,
+            playlistName = name.trim().ifBlank { initialName },
+            onApplied = { uri ->
+                selectedCoverUri = uri
+                isDesigningCover = false
+            },
+            onDismiss = { isDesigningCover = false },
+        )
     }
 }
 

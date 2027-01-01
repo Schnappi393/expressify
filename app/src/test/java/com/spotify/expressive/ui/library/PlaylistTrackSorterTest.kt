@@ -22,16 +22,19 @@ class PlaylistTrackSorterTest {
         album: String = "Album",
         durationMs: Long = 200_000L,
         addedAt: String? = null,
+        albumUri: String? = null,
+        releaseYear: String? = null,
     ) = Track(
         id = id,
         uri = "spotify:track:$id",
         name = name,
         artists = artists,
         albumName = album,
-        albumUri = null,
+        albumUri = albumUri,
         imageUrl = null,
         durationMs = durationMs,
         addedAt = addedAt,
+        releaseYear = releaseYear,
     )
 
     private fun randomTracks(random: Random, size: Int): List<Track> {
@@ -47,6 +50,8 @@ class PlaylistTrackSorterTest {
                 album = albums.random(random),
                 durationMs = listOf(-5L, 0L, 1_000L, 180_000L, 240_000L).random(random),
                 addedAt = dates.random(random),
+                albumUri = listOf(null, "spotify:album:1", "spotify:album:2").random(random),
+                releaseYear = listOf(null, "", "0000", "1999", "2010", "2024").random(random),
             )
         }
     }
@@ -92,11 +97,62 @@ class PlaylistTrackSorterTest {
         assertTrue(sorted.containsAll(tracks))
     }
 
+    @Test
+    fun newestYearComesFirstAndAlbumsStayTogether() {
+        val tracks = listOf(
+            track("alt", releaseYear = "1999"),
+            track("ohneJahr"),
+            track("a1", albumUri = "spotify:album:a", releaseYear = "2010"),
+            track("b1", albumUri = "spotify:album:b", releaseYear = "2010"),
+            track("a2", albumUri = "spotify:album:a", releaseYear = "2010"),
+            track("unbekannt", releaseYear = "0000"),
+            track("neu", releaseYear = "2024"),
+            track("b2", albumUri = "spotify:album:b", releaseYear = "2010"),
+        )
+        fun sorted(option: PlaylistSortOption) =
+            PlaylistTrackSorter.sort(tracks, option, isLikedSongs = false) { emptyIndex }.map { it.id }
+
+        assertEquals(
+            listOf("neu", "a1", "a2", "b1", "b2", "alt", "ohneJahr", "unbekannt"),
+            sorted(PlaylistSortOption.RELEASE_YEAR_DESC),
+        )
+        assertEquals(
+            listOf("alt", "a1", "a2", "b1", "b2", "neu", "ohneJahr", "unbekannt"),
+            sorted(PlaylistSortOption.RELEASE_YEAR_ASC),
+        )
+    }
+
+    @Test
+    fun placesTellCopiesOfTheSameSongApart() {
+        val copy = track("b", name = "B")
+        val places = PlaylistTrackSorter.sortedIndices(
+            tracks = listOf(copy, track("a", name = "A"), copy),
+            option = PlaylistSortOption.TITLE_ASC,
+            isLikedSongs = false,
+        ) { emptyIndex }
+        assertEquals(listOf(1, 0, 2), places)
+    }
+
+    /** Einfach aufgeschrieben: nach Jahr gruppieren, darin nach Album, sonst bleibt alles in der bisherigen Reihenfolge. */
+    private fun sortByYear(tracks: List<Track>, isNewestFirst: Boolean): List<Track> {
+        fun yearOf(track: Track) = track.releaseYear?.toIntOrNull()?.takeIf { it > 0 }
+        val (dated, undated) = tracks.partition { yearOf(it) != null }
+        val years = dated.groupBy { yearOf(it)!! }.toSortedMap()
+        val ordered = if (isNewestFirst) years.values.reversed() else years.values.toList()
+        return ordered.flatMap { songs ->
+            songs.withIndex()
+                .groupBy { (place, song) -> song.albumUri ?: nameSortKey(song.albumName).ifEmpty { "einzeln $place" } }
+                .values.flatten().map { it.value }
+        } + undated
+    }
+
     private fun legacySort(tracks: List<Track>, option: PlaylistSortOption, isLikedSongs: Boolean): List<Track> {
         if (tracks.isEmpty()) return emptyList()
         if (option == PlaylistSortOption.MOST_PLAYED) {
             return PlaylistMostPlayedHelper.sortByMostPlayed(tracks, emptyIndex)
         }
+        if (option == PlaylistSortOption.RELEASE_YEAR_DESC) return sortByYear(tracks, isNewestFirst = true)
+        if (option == PlaylistSortOption.RELEASE_YEAR_ASC) return sortByYear(tracks, isNewestFirst = false)
         val indexed = tracks.withIndex().toList()
 
         val validAddedTimestamps = indexed.mapNotNull { normalizeDateKey(it.value.addedAt) }
@@ -104,7 +160,7 @@ class PlaylistTrackSorterTest {
 
         val sorted: List<IndexedValue<Track>> = when (option) {
             PlaylistSortOption.DEFAULT -> indexed
-            PlaylistSortOption.MOST_PLAYED -> indexed
+            PlaylistSortOption.MOST_PLAYED, PlaylistSortOption.RELEASE_YEAR_DESC, PlaylistSortOption.RELEASE_YEAR_ASC -> indexed
             PlaylistSortOption.RECENTLY_ADDED -> {
                 if (hasDistinctAddedDates) {
                     indexed.sortedWith(
