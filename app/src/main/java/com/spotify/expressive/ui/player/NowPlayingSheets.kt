@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.spotify.expressive.data.audio.SleepTimerState
 import com.spotify.expressive.domain.model.PlayerArtistRef
+import com.spotify.expressive.domain.playback.PODCAST_SPEEDS
 import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
 import com.spotify.expressive.ui.i18n.LocalAppStrings
@@ -167,10 +168,11 @@ internal fun PlaybackSpeedSheet(
     currentSpeed: Float,
     onSelectSpeed: (Float) -> Unit,
     onDismiss: () -> Unit,
+    /** Einstellung für den laufenden Podcast; fehlt, solange nicht bekannt ist, welcher es ist. */
+    showRuleSection: (@Composable () -> Unit)? = null,
 ) {
     val texts = LocalAppStrings.current.playerTexts
     val haptics = LocalHapticFeedback.current
-    val speeds = listOf(0.5f, 0.8f, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f, 2.5f, 3.0f, 3.5f)
     val sheetState = rememberExpandedModalSheetState()
 
     ModalBottomSheet(
@@ -198,8 +200,9 @@ internal fun PlaybackSpeedSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(speeds.size) { idx ->
-                    val speed = speeds[idx]
+                if (showRuleSection != null) item { showRuleSection() }
+                items(PODCAST_SPEEDS.size) { idx ->
+                    val speed = PODCAST_SPEEDS[idx]
                     val isSelected = abs(speed - currentSpeed) < 0.05f
                     Surface(
                         onClick = {

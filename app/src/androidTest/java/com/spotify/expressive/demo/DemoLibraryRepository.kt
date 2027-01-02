@@ -27,6 +27,9 @@ import com.spotify.expressive.domain.model.UserProfile
 import com.spotify.expressive.domain.model.moved
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaylistTrackChangeEvent
+import com.spotify.expressive.domain.search.SEARCH_PAGE_SIZE
+import com.spotify.expressive.domain.search.SearchKind
+import com.spotify.expressive.domain.search.nextSearchOffset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -80,6 +83,7 @@ class DemoLibraryRepository(
     override val savedAlbums = MutableStateFlow(data.albums.take(3))
     override val albumSavedChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
 
+    override val knownPlaylists = MutableStateFlow<List<Playlist>?>(data.playlists)
     override val playlistMetadataUpdates = MutableSharedFlow<Playlist>(extraBufferCapacity = 8)
     override val playlistChanges = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
     override val playlistTrackEvents = MutableSharedFlow<PlaylistTrackChangeEvent>(extraBufferCapacity = 8)
@@ -130,17 +134,39 @@ class DemoLibraryRepository(
         return load { page(contents[id].orEmpty(), offset, limit) }
     }
 
-    override suspend fun search(query: String): Result<SearchResults> = load {
-        val q = query.trim()
-        fun String.matches() = q.equals("podcast", ignoreCase = true) || contains(q, ignoreCase = true)
-        SearchResults(
-            tracks = data.tracks.filter { it.name.matches() || it.artistLine.matches() }.take(20),
-            artists = data.artists.filter { it.name.matches() },
-            albums = data.albums.filter { it.name.matches() || it.artistLine.matches() },
-            playlists = playlists.filter { it.name.matches() },
-            shows = data.shows.filter { it.name.matches() },
-            episodes = data.episodes.filter { it.name.matches() }.take(10),
-        )
+    /** Abfragen an die Suche mit ihrem Platz, damit ein Test sieht, was wann nachgeladen wird. */
+    val searches = CopyOnWriteArrayList<Pair<String, Int>>()
+    var failsToLoadMoreResults = false
+
+    /** Wie Spotify: je Art zehn Treffer ab [offset]; `year:` und `genre:` filtern mit. */
+    override suspend fun search(query: String, kinds: Set<SearchKind>, offset: Int): Result<SearchResults> {
+        searches += query to offset
+        return load {
+            if (failsToLoadMoreResults && offset > 0) throw IOException("Keine Antwort")
+            val years = YEAR_FILTER.find(query)?.destructured?.let { (from, to) -> from.toInt()..to.ifEmpty { from }.toInt() }
+            val genre = GENRE_FILTER.find(query)?.groupValues?.get(1)
+            val q = query.replace(YEAR_FILTER, "").replace(GENRE_FILTER, "").trim()
+            fun String.matches() = q.equals("podcast", ignoreCase = true) || contains(q, ignoreCase = true)
+            fun isFrom(year: String?) = years == null || year?.toIntOrNull() in years
+            fun isGenre(artists: List<String>) =
+                genre == null || data.artists.any { artist -> artist.name in artists && artist.genres.any { genre in it } }
+            val next = HashMap<SearchKind, Int>()
+            fun <T> List<T>.pageOf(kind: SearchKind): List<T> {
+                if (kind !in kinds) return emptyList()
+                nextSearchOffset(offset, rawCount = drop(offset).size, hasNext = size > offset + SEARCH_PAGE_SIZE)?.let { next[kind] = it }
+                return drop(offset).take(SEARCH_PAGE_SIZE)
+            }
+            SearchResults(
+                tracks = data.tracks.filter { (it.name.matches() || it.artistLine.matches()) && isFrom(it.releaseYear) && isGenre(it.artists) }
+                    .pageOf(SearchKind.TRACKS),
+                artists = data.artists.filter { it.name.matches() && isGenre(listOf(it.name)) }.pageOf(SearchKind.ARTISTS),
+                albums = data.albums.filter { (it.name.matches() || it.artistLine.matches()) && isFrom(it.releaseYear) }.pageOf(SearchKind.ALBUMS),
+                playlists = playlists.filter { it.name.matches() }.pageOf(SearchKind.PLAYLISTS),
+                shows = data.shows.filter { it.name.matches() }.pageOf(SearchKind.SHOWS),
+                episodes = data.episodes.filter { it.name.matches() }.pageOf(SearchKind.EPISODES),
+                nextOffsets = next,
+            )
+        }
     }
 
     /** Findet einen Song, wenn sein Titel in der Abfrage vorkommt; der Künstler entscheidet bei gleichen Titeln. */
@@ -409,3 +435,6 @@ class DemoLibraryRepository(
         const val NETWORK_DELAY_MS = 250L
     }
 }
+
+private val YEAR_FILTER = Regex("""year:(\d{4})(?:-(\d{4}))?""")
+private val GENRE_FILTER = Regex("genre:\"([^\"]*)\"")

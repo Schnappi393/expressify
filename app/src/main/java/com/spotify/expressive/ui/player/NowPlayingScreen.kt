@@ -15,6 +15,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Shadow
@@ -23,7 +26,12 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.spotify.expressive.domain.playback.SongLoop
+import com.spotify.expressive.domain.playback.isOnThisPhone
+import com.spotify.expressive.domain.playback.minLoopMs
+import com.spotify.expressive.domain.playback.playingShowId
 import com.spotify.expressive.ui.i18n.fill
+import com.spotify.expressive.ui.i18n.playbackRuleTexts
 import com.spotify.expressive.ui.i18n.playerTexts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -318,6 +326,8 @@ fun NowPlayingScreen(
     onStopDevicesPolling: () -> Unit = {},
     onSetRemoteVolume: (Int) -> Unit = {},
     onShowMessage: (String) -> Unit = {},
+    rulesState: PlaybackRulesUiState? = null,
+    rulesActions: PlaybackRulesActions? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val motion = MaterialTheme.motionScheme
@@ -363,6 +373,8 @@ fun NowPlayingScreen(
     var showDeviceDialog by remember { mutableStateOf(false) }
     var showLyricsView by rememberSaveable { mutableStateOf(false) }
     var showSpeedSheet by remember { mutableStateOf(false) }
+    // Gehört zu genau diesem Song und schließt sich beim Wechsel
+    var showSongSpotSheet by remember(playerState.trackUri) { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showEpisodeDetailSheet by remember { mutableStateOf(false) }
     var showArtistPickerSheet by remember { mutableStateOf(false) }
@@ -621,6 +633,7 @@ fun NowPlayingScreen(
     // der Vollbild-Player live mit dem Finger Richtung Mini-Player, während der Hintergrund aufsteigt.
     val hasLocalModalOpen = showDeviceDialog ||
         showSpeedSheet ||
+        showSongSpotSheet ||
         showSleepTimerSheet ||
         showEpisodeDetailSheet ||
         showArtistPickerSheet ||
@@ -1161,6 +1174,18 @@ fun NowPlayingScreen(
                                             track = currentTrack,
                                             onClose = { showTopOptionsMenu = false },
                                             knownArtists = playerState.artistRefs,
+                                        )
+                                    }
+
+                                    if (currentTrack != null && rulesActions != null && playerState.duration >= MIN_SONG_FOR_RANGE_MS) {
+                                        ExpressiveMenuItem(
+                                            text = strings.playbackRuleTexts.songSpot,
+                                            icon = Icons.Rounded.ContentCut,
+                                            highlighted = rulesState?.songs?.containsKey(currentTrack.uri) == true,
+                                            onClick = {
+                                                showTopOptionsMenu = false
+                                                showSongSpotSheet = true
+                                            },
                                         )
                                     }
 
@@ -2277,6 +2302,8 @@ fun NowPlayingScreen(
                             durationMs = playerState.duration,
                             isPlaying = playerState.isPlaying,
                             onSeekToFraction = onSeekToFraction,
+                            loop = rulesState?.loop?.takeIf { it.uri == playerState.trackUri },
+                            onStopLoop = { rulesActions?.stopLoop() },
                         )
 
                         // Expressive Controls
@@ -2548,11 +2575,38 @@ fun NowPlayingScreen(
         )
     }
 
+    // In der Pause meldet Spotify Tempo 0, das darf sich kein Podcast merken
+    val heardSpeed = remember(playerState.trackUri) { floatArrayOf(1f) }
+    if (playerState.playbackSpeed > 0.1f) heardSpeed[0] = playerState.playbackSpeed
     if (showSpeedSheet) {
         PlaybackSpeedSheet(
             currentSpeed = playerState.playbackSpeed,
             onSelectSpeed = onSetPlaybackSpeed,
             onDismiss = { showSpeedSheet = false },
+            showRuleSection = playerState.playingShowId?.let { showId ->
+                rulesActions?.let { actions ->
+                    {
+                        ShowRuleSection(
+                            rule = rulesState?.shows?.get(showId),
+                            speedForNewRule = heardSpeed[0],
+                            onSave = { rule -> actions.saveShow(showId, rule) },
+                            livePositionMsFlow = livePositionMsFlow,
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    if (showSongSpotSheet && currentTrack != null && rulesActions != null) {
+        SongSpotSheet(
+            track = currentTrack,
+            durationMs = playerState.duration,
+            livePositionMsFlow = livePositionMsFlow,
+            state = rulesState ?: PlaybackRulesUiState(),
+            minLoopMs = minLoopMs(playerState.isOnThisPhone(isRemoteConnected)),
+            actions = rulesActions,
+            onDismiss = { showSongSpotSheet = false },
         )
     }
 
@@ -2635,6 +2689,8 @@ private fun NowPlayingProgressSection(
     durationMs: Long,
     isPlaying: Boolean,
     onSeekToFraction: (Float) -> Unit,
+    loop: SongLoop?,
+    onStopLoop: () -> Unit,
 ) {
     val livePositionMs = livePositionMsFlow.collectAsStateWithLifecycle()
 
@@ -2649,16 +2705,26 @@ private fun NowPlayingProgressSection(
 
         Spacer(Modifier.height(4.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            IsolatedElapsedDurationText(livePositionMsFlow = livePositionMsFlow)
-            Text(
-                text = formatDuration(durationMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IsolatedElapsedDurationText(livePositionMsFlow = livePositionMsFlow)
+                Text(
+                    text = formatDuration(durationMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (loop != null) {
+                // Ragt in den Abstand zu den Knöpfen, damit sich die Höhe des Bereichs nicht ändert
+                LoopChip(
+                    loop = loop,
+                    onStop = onStopLoop,
+                    modifier = Modifier.matchParentSize().offset(y = 6.dp).wrapContentSize(unbounded = true),
+                )
+            }
         }
     }
 }

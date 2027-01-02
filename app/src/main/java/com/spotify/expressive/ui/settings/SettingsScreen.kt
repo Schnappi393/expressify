@@ -2,6 +2,8 @@
 
 package com.spotify.expressive.ui.settings
 
+import com.spotify.expressive.domain.login.LoginReminderState
+import com.spotify.expressive.ui.blocklist.BlocklistSettingsButton
 import com.spotify.expressive.ui.components.ConfirmDialog
 import com.spotify.expressive.ui.components.FittingLabel
 import com.spotify.expressive.ui.components.expressiveSheetProperties
@@ -451,6 +453,8 @@ fun SettingsCategoryScreen(
     musicAlarmSummary: String = currentAppStrings.settingsTexts.off,
     onTogglePodcastNotifications: ((Boolean) -> Unit)? = null,
     onCheckPodcastsNow: (() -> Unit)? = null,
+    loginState: LoginReminderState = LoginReminderState(),
+    onRenewLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -1032,6 +1036,8 @@ fun SettingsCategoryScreen(
                             }
                         }
 
+                        BlocklistSettingsButton()
+
                         Spacer(Modifier.height(14.dp))
                         SettingsSwitchRow(
                             title = texts.pbPodcast,
@@ -1254,6 +1260,12 @@ fun SettingsCategoryScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(texts.sysDiagnostics)
                             }
+                        }
+
+                        if (loginState.end != null) {
+                            Spacer(Modifier.height(14.dp))
+                            LoginValidityRow(state = loginState, onRenew = onRenewLogin)
+                            Spacer(Modifier.height(4.dp))
                         }
 
                         Spacer(Modifier.height(10.dp))

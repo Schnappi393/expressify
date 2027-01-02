@@ -149,8 +149,17 @@ class DemoPlaybackController(
         }
     }
 
+    /** Lässt das Abspielen ganzer Playlists scheitern, zum Beispiel ohne Netz. */
+    var contextFailure: Exception? = null
+
+    /** Wie oft eine Playlist oder ein Album gestartet wurde. */
+    var contextStarts = 0
+        private set
+
     override suspend fun playInContext(contextUri: String, trackUri: String?, index: Int?, shuffle: Boolean) {
+        contextStarts++
         delay(COMMAND_DELAY_MS)
+        contextFailure?.let { throw it }
         val id = contextUri.substringAfterLast(':')
         val tracks = data.tracksOf(id).ifEmpty { data.tracks.filter { it.albumUri == contextUri }.take(12) }.ifEmpty { data.tracks }
         queue = if (shuffle) tracks.shuffled() else tracks

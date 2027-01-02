@@ -11,6 +11,7 @@ import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.HasUserMessage
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.ui.i18n.blocklistTexts
 import com.spotify.expressive.ui.i18n.collectionTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import com.spotify.expressive.ui.i18n.errorText
@@ -47,6 +48,7 @@ class FolderPlaybackViewModel(
     private val play: (List<Track>) -> Unit,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val withoutBlocked: (List<Track>) -> List<Track> = { it },
 ) : ViewModel(scope) {
 
     private val _uiState = MutableStateFlow(FolderPlaybackUiState())
@@ -77,11 +79,19 @@ class FolderPlaybackViewModel(
                 playbackStarts.first { it != startsBefore }
                 cancelLoading()
             }
-            val found = if (shuffle) picker.shuffled(playlists) else picker.inOrder(playlists)
+            val loaded = if (shuffle) picker.shuffled(playlists) else picker.inOrder(playlists)
             newerStart.cancel()
             // Der Beobachter kommt erst nach diesem Ablauf an die Reihe, wenn beides im selben Moment passiert
             if (playbackStarts.value == startsBefore) {
-                _uiState.value = FolderPlaybackUiState(message = messageFor(folder.name, shuffle, found))
+                val found = loaded.copy(tracks = withoutBlocked(loaded.tracks))
+                val isAllBlocked = found.tracks.isEmpty() && loaded.tracks.isNotEmpty()
+                _uiState.value = FolderPlaybackUiState(
+                    message = if (isAllBlocked) {
+                        currentAppStrings.blocklistTexts.allBlocked
+                    } else {
+                        messageFor(folder.name, shuffle, found)
+                    },
+                )
                 if (found.tracks.isNotEmpty()) play(found.tracks)
             } else {
                 _uiState.update { it.copy(loadingFolderId = null) }
@@ -134,7 +144,8 @@ class FolderPlaybackViewModel(
             override fun <T : ViewModel> create(modelClass: Class<T>): T = FolderPlaybackViewModel(
                 picker = FolderTrackPicker { id, offset -> libraryRepository.playlistTracks(id, offset) },
                 playbackStarts = playerViewModel.playbackStarts,
-                play = { tracks -> playerViewModel.playTracks(tracks, startIndex = 0) },
+                play = { tracks -> playerViewModel.playTracks(tracks, startIndex = 0, isStartChosen = false) },
+                withoutBlocked = playerViewModel::withoutBlocked,
             ) as T
         }
     }

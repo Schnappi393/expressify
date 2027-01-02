@@ -27,17 +27,21 @@ class BackupCatalogTest {
         "new_releases" to "ausgelassen: Zwischenspeicher der Neuerscheinungen, baut sich neu auf",
         "sleep_timer_notice" to "ausgelassen: merkt sich nur, ob auf diesem Gerät schon nach der Erlaubnis gefragt wurde",
         "spotify_saved_albums_cache" to "ausgelassen: Zwischenspeicher der gespeicherten Alben, kommt von Spotify",
+        "spotify_known_playlists_cache" to "ausgelassen: Zwischenspeicher der Playlists, kommt von Spotify",
         "spotify_repo_cache_v2" to "ausgelassen: Zwischenspeicher",
         "spotify_repo_cache" to "ausgelassen: alter Zwischenspeicher",
         "spotify_search_history" to "ausgelassen: Suchverlauf gehört nicht zum Umfang der Sicherung",
         "spotify_expressive_widgets" to "ausgelassen: gilt nur für die Widgets auf diesem Startbildschirm",
+        "spotify_login_reminder_v1" to "ausgelassen: gehört zum Login auf diesem Gerät, und der kommt nie in die Sicherung",
         "spotify_podcast_monitor_v1" to "ausgelassen: ein alter Stand würde längst bekannte Folgen als neu melden",
         "spotify_expressive_changelog" to "ausgelassen: merkt sich nur, welche Neuerungen schon gezeigt wurden",
     )
 
     @Test
     fun everySettingsKeyIsClassified() {
-        report(keyProblems(source("data/settings/SettingsRepository.kt"), "settings", BackupCatalog.settings))
+        val sources = source("data/settings/SettingsRepository.kt") + source("data/settings/PlaybackRuleStore.kt") +
+            source("data/blocklist/LocalBlocklistRepository.kt")
+        report(keyProblems(sources, "settings", BackupCatalog.settings))
     }
 
     @Test

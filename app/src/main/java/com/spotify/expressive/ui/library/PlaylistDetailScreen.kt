@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -149,6 +150,7 @@ import com.spotify.expressive.ui.components.ExpressivePullToRefreshBox
 import com.spotify.expressive.ui.components.LibraryToggleButton
 import com.spotify.expressive.ui.components.LikedSongsCoverArtwork
 import com.spotify.expressive.ui.components.LocalSongCreditsHandler
+import com.spotify.expressive.ui.components.MessageSpace
 import com.spotify.expressive.ui.components.TrackListSkeleton
 import com.spotify.expressive.ui.components.TrackRowItem
 import com.spotify.expressive.ui.components.formatTotalDurationGerman
@@ -212,6 +214,8 @@ fun PlaylistDetailScreen(
     onSelectedTracksAdded: ((List<Track>) -> Unit)? = null,
     /** Höhe der Leiste für die Mehrfachauswahl, sonst 0. Meldungen sollen sie nicht verdecken. */
     onSelectionBarHeightChange: (Dp) -> Unit = {},
+    /** Der Knopf zum laufenden Song sitzt auf Höhe der Meldungen und weicht ihnen aus. */
+    messageSpace: MessageSpace? = null,
 ) {
     val strings = LocalAppStrings.current
     val texts = strings.playlistTexts
@@ -978,25 +982,37 @@ fun PlaylistDetailScreen(
             .filter { isPlainList && displayedTracks[it].uri == currentPlayingTrackUri }
             .map { it + trackStartIndex }
     }
-    JumpToPlayingSongButton(
-        listState = listState,
-        playingRows = playingRows,
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .navigationBarsPadding()
-            // Lässt Snackbar, Fortschritt und Schnellscroll-Leiste frei
-            .padding(
-                end = if (showFastScroller) 42.dp else 16.dp,
-                bottom = bottomContentPadding + if (bottomNotice == null) 52.dp else 100.dp,
-            ),
-    )
+    val noticeBottom = bottomContentPadding + 10.dp
+    var noticeHeightPx by remember { mutableIntStateOf(0) }
     if (bottomNotice != null && isPlainList) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = bottomContentPadding + 10.dp),
+                .padding(bottom = noticeBottom)
+                .onSizeChanged { noticeHeightPx = it.height },
         ) { bottomNotice() }
+        DisposableEffect(Unit) { onDispose { noticeHeightPx = 0 } }
     }
+    val navigationBarPx = WindowInsets.navigationBars.getBottom(density)
+    JumpToPlayingSongButton(
+        listState = listState,
+        playingRows = playingRows,
+        bottomPx = {
+            with(density) {
+                val resting = navigationBarPx + (messageSpace?.bottom ?: bottomContentPadding).roundToPx()
+                val gap = 8.dp.roundToPx()
+                maxOf(
+                    resting + 4.dp.roundToPx(),
+                    messageSpace?.heightPx?.takeIf { it > 0 }?.let { resting + it + gap } ?: 0,
+                    noticeHeightPx.takeIf { it > 0 }?.let { noticeBottom.roundToPx() + it + gap } ?: 0,
+                )
+            }
+        },
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            // Lässt die Schnellscroll-Leiste frei
+            .padding(end = if (showFastScroller) 42.dp else 16.dp),
+    )
 
     var selectionBarHeight by remember { mutableStateOf(0.dp) }
     val reportSelectionBarHeight by rememberUpdatedState(onSelectionBarHeightChange)

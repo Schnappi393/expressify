@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#características)
-[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
+[![Release](https://img.shields.io/badge/Version-v1.13.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.13.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurar-tu-propio-client-id-gratuito-de-spotify)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -69,11 +69,12 @@
 - **Organización:** Ordenar por más escuchadas, recientes, nombre, cantidad de canciones o creador; vista de cuadrícula/lista, fijar playlists, carpetas locales, búsqueda rápida y paginación completa (1.000+ canciones).
 - **Smart Mixes y estadísticas:** Mezclas locales (Favoritos olvidados, Décadas, Artistas), Top 50, Audio DNA y resumen semanal con gráfico de 7 días y mapa de calor por horas.
 - **Restaurar, importar y diseñar:** Guarda el orden en Spotify, encuentra canciones que ya no suenan, recupera versiones anteriores, importa playlists desde texto/CSV y expórtalas, reproduce carpetas enteras, guarda la cola como playlist y diseña tus propias portadas.
+- **Bucles, bloqueo y pantalla de inicio:** Repite un fragmento o dale a una canción su propio inicio y final, bloquea canciones y artistas, recuerda la velocidad y la intro de cada pódcast, filtra la búsqueda por año y género e inicia playlists desde un icono o widget.
 - **Podcasts:** Capítulos, velocidad de reproducción, progreso, notificaciones de nuevos episodios y botón **"Abrir vídeo en Spotify"** en el segundo exacto.
 - **Tarjetas para compartir y créditos:** Comparte frases de letras como imagen; consulta productores, compositores, sello, ISRC e info de Wikipedia.
 
 ### Integración con el sistema
-- **4 widgets Material 3 Expressive:** Compact Pill (3×1), Turntable/Vinyl (2×2), Player Card (4×2) y Expanded Queue (4×3) con configurador en vivo.
+- **5 widgets Material 3 Expressive:** Compact Pill (3×1), Turntable/Vinyl (2×2), Player Card (4×2) y Expanded Queue (4×3) con configurador en vivo, además de Playlists favoritas (4×2).
 - **Ajuste rápido y alarma musical:** Acceso directo desde el panel rápido y despertador con tu música.
 - **Actualizador integrado y consola de diagnóstico:** Comprobación automática en GitHub Releases y pantalla "Novedades".
 

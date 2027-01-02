@@ -21,7 +21,9 @@ import com.spotify.expressive.domain.model.RepeatMode
 import com.spotify.expressive.domain.model.SearchResults
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.model.UserProfile
+import com.spotify.expressive.domain.search.SearchKind
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -97,7 +99,16 @@ interface LibraryRepository {
         limit: Int = 100,
         forceRefresh: Boolean = false,
     ): Result<Page<Track>>
-    suspend fun search(query: String): Result<SearchResults>
+
+    /**
+     * Sucht bei Spotify, je Art höchstens zehn Treffer ab [offset]. [SearchResults.nextOffsets] sagt, wo es weitergeht.
+     * [query] versteht auch Spotifys Feldfilter wie `year:1980-1989` oder `genre:"rock"`.
+     */
+    suspend fun search(
+        query: String,
+        kinds: Set<SearchKind> = SearchKind.entries.toSet(),
+        offset: Int = 0,
+    ): Result<SearchResults>
 
     /** Sucht nur Songs, höchstens zehn auf einmal. [query] versteht auch Spotifys Feldfilter wie `track:"…" artist:"…"`. */
     suspend fun searchTracks(query: String, limit: Int = 10): Result<List<Track>>
@@ -236,6 +247,12 @@ interface LibraryRepository {
 
     /** IDs von Playlists nach [savePlaylistOrder] mit der neuen Anordnung; `null`, wenn nur ein Teil sortiert ist. */
     val arrangedPlaylists: Flow<Pair<String, PlaylistArrangement?>> get() = emptyFlow()
+
+    /**
+     * Alle Playlists der Bibliothek, die die App schon einmal geladen hat, in der Reihenfolge von Spotify. Löst keine
+     * Abfrage aus. `null`, bis der gemerkte Stand vom Gerät gelesen ist.
+     */
+    val knownPlaylists: StateFlow<List<Playlist>?> get() = MutableStateFlow(null)
 
     /**
      * Prüft, welche Songs Spotify nicht mehr abspielt; ohne [playlistId] in den Lieblingssongs.

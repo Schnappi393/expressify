@@ -1,5 +1,6 @@
 package com.spotify.expressive.data.audio
 
+import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.ui.i18n.deviceTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import android.content.Context
@@ -90,6 +91,8 @@ class SleepTimerManager(
     context: Context,
     private val playbackController: PlaybackController,
     private val scope: CoroutineScope,
+    /** Wo der laufende Titel endet, falls er einen eigenen Schluss hat. */
+    private val songEndMs: (PlayerUiState) -> Long = { it.duration },
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -177,7 +180,7 @@ class SleepTimerManager(
         val snap = playbackController.playerState.value
         val trackUri = snap.trackUri
         val currentPosMs = computeLivePositionMs(snap)
-        val remainingMs = (snap.duration - currentPosMs).coerceAtLeast(1_000L)
+        val remainingMs = (songEndMs(snap) - currentPosMs).coerceAtLeast(1_000L)
         val totalSec = ((remainingMs + 999L) / 1_000L).toInt().coerceAtLeast(1)
 
         stopAndRestoreIfNeeded(emitCancelMessage = false)
@@ -306,7 +309,7 @@ class SleepTimerManager(
 
                 val remainingMs: Long = if (endOfTrackMode) {
                     val livePos = computeLivePositionMs(currentPlayer)
-                    val dur = currentPlayer.duration
+                    val dur = songEndMs(currentPlayer)
                     val left = if (dur > 0L) dur - livePos else targetEndRealtime - now
                     trackEnd.remainingMs(now, currentPlayer.trackUri, currentPlayer.isPlaying, left.coerceAtLeast(0L)) ?: run {
                         DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, "Sleep-Timer nach langer Pause ohne Anhalten beendet")

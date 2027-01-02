@@ -1,5 +1,6 @@
 package com.spotify.expressive.data
 
+import com.spotify.expressive.data.repository.LocalLibraryCache
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CompletableDeferred
 import com.spotify.expressive.ui.navigation.PlaylistDetailRoute
@@ -162,6 +163,32 @@ class LibraryRepositoryTest {
         assertEquals(listOf("p65"), result.matches.map { it.id })
         assertEquals(70, result.totalCount)
         assertNull(result.error)
+    }
+
+    /** Für das Widget: Es zeigt auch Playlists weit hinten in der Liste, fragt aber nie selbst nach. */
+    @Test
+    fun everyPlaylistOnceLoadedStaysKnownAfterARestart() = test {
+        repeat(70) { server.playlists["p$it"] = mutableListOf() }
+        val all = server.playlists.keys.toSet()
+        fun SpotifyLibraryRepository.known() = knownPlaylists.value?.map { it.id }?.toSet()
+        library().apply {
+            eventually("leerer Anfang") { known() == emptySet<String>() }
+            playlists().getOrThrow()
+            assertEquals(50, known()?.size)
+            playlists(offset = 50, limit = 50).getOrThrow()
+            assertEquals(all, known())
+        }
+        eventually("gemerkt") { LocalLibraryCache(context).loadKnownPlaylists().size == 70 }
+        val requests = server.count("GET me/playlists")
+        val restarted = library()
+        eventually("nach dem Neustart") { restarted.known() == all }
+        assertEquals(requests, server.count("GET me/playlists"))
+
+        server.playlists.remove("p65")
+        restarted.playlists().getOrThrow()
+        assertEquals("Ob sie fehlt, zeigt erst die ganze Liste", all, restarted.known())
+        restarted.playlists(offset = 50, limit = 50).getOrThrow()
+        assertEquals(all - "p65", restarted.known())
     }
 
     @Test

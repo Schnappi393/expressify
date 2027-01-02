@@ -351,6 +351,7 @@ interface SpotifyApiService {
         @Query("q") query: String,
         @Query("type") type: String = "track,artist,album,playlist,show,episode",
         @Query("limit") limit: Int = 10,
+        @Query("offset") offset: Int? = null,
     ): SearchResultDto
 
     @GET("albums/{id}")

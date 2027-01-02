@@ -1,6 +1,7 @@
 package com.spotify.expressive.domain.model
 
 import androidx.compose.runtime.Immutable
+import com.spotify.expressive.domain.search.SearchKind
 
 /** Domain-Modell eines Songs – unabhängig von Web-API- oder App-Remote-DTOs. */
 @Immutable
@@ -17,6 +18,8 @@ data class Track(
     val addedAt: String? = null,
     val popularity: Int? = null,
     val releaseYear: String? = null,
+    /** IDs zu [artists] in derselben Reihenfolge; leer, wenn die Quelle nur Namen nennt. */
+    val artistIds: List<String> = emptyList(),
 ) {
     val artistLine: String get() = artists.joinToString(", ")
 }
@@ -83,6 +86,8 @@ data class SearchResults(
     val playlists: List<Playlist> = emptyList(),
     val shows: List<PodcastShow> = emptyList(),
     val episodes: List<PodcastEpisode> = emptyList(),
+    /** Platz der nächsten Seite je Art. Fehlt eine Art, gibt es von ihr nicht mehr. */
+    val nextOffsets: Map<SearchKind, Int> = emptyMap(),
 ) {
     val isEmpty: Boolean get() = tracks.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && shows.isEmpty() && episodes.isEmpty()
 }

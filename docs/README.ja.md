@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#主な機能)
-[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
+[![Release](https://img.shields.io/badge/Version-v1.13.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.13.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-無料の独自-spotify-client-id-を設定する)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -69,11 +69,12 @@
 - **整理・並び替え:** 「よく聴く曲」・最近再生・名前・曲数・作成者順、グリッド／リスト切替、ピン留め、ローカルフォルダ、高速検索、1,000 曲以上の完全ページネーション。
 - **スマートミックス & 統計:** ローカルミックス（懐かしいお気に入り・年代・アーティスト）、Top 50、Audio DNA、7 日間チャートと時間帯ヒートマップ付き週間レポート。
 - **復元・インポート・デザイン:** 並び替えを Spotify に保存、再生できなくなった曲の検出、以前の状態の復元、テキスト／CSV からのインポートとエクスポート、フォルダ単位の再生、再生キューのプレイリスト保存、オリジナルカバーの作成。
+- **区間リピート・ブロックリスト・ホーム画面:** 曲の一部をリピート、曲ごとの開始・終了位置の設定、曲やアーティストのブロック、ポッドキャストごとの速度とイントロの記憶、年とジャンルによる検索の絞り込み、ホーム画面のアイコンやウィジェットからのプレイリスト再生。
 - **ポッドキャスト:** チャプター、再生速度、進捗管理、新着通知、再生位置そのままの **「Spotify で動画を開く」** ボタン。
 - **シェアカード & 楽曲クレジット:** 歌詞を画像カードとして共有。プロデューサー、作曲者、レーベル、ISRC、Wikipedia 情報を表示。
 
 ### システム連携
-- **4 種類の Material 3 Expressive ウィジェット:** Compact Pill (3×1)、Turntable/Vinyl (2×2)、Player Card (4×2)、Expanded Queue (4×3) とライブ設定画面。
+- **5 種類の Material 3 Expressive ウィジェット:** Compact Pill (3×1)、Turntable/Vinyl (2×2)、Player Card (4×2)、Expanded Queue (4×3) とライブ設定画面、お気に入りプレイリスト (4×2)。
 - **クイック設定タイル & ミュージックアラーム:** 通知シェードからの即時操作とお気に入りの曲での目覚まし。
 - **アプリ内アップデータ & 診断コンソール:** GitHub Releases からの自動更新確認と「新機能」シート。
 

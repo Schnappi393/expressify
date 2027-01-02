@@ -1,5 +1,6 @@
 package com.spotify.expressive.system
 
+import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.ui.i18n.deviceTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import android.app.AlarmManager
@@ -107,6 +108,8 @@ class MusicAlarmManager(
     private val libraryRepository: LibraryRepository,
     private val json: Json,
     private val scope: CoroutineScope,
+    /** Steht der Song auf der Sperrliste? */
+    private val isBlocked: (Track) -> Boolean = { false },
     /** Läuft, bevor der Wecker Lautstärke und Wiedergabe anfasst. */
     private val onAlarmStart: () -> Unit = {},
 ) {
@@ -230,7 +233,8 @@ class MusicAlarmManager(
                 } else {
                     val liked = libraryRepository.likedTracks(offset = 0, limit = 50).getOrNull()?.items.orEmpty()
                     if (liked.isNotEmpty()) {
-                        val shuffled = liked.shuffled().map { it.uri }
+                        // Klingeln geht vor: Nur wenn sonst nichts übrig bliebe, sind gesperrte dabei
+                        val shuffled = liked.filterNot(isBlocked).ifEmpty { liked }.shuffled().map { it.uri }
                         playbackController.playTracks(shuffled, startIndex = 0)
                     } else {
                         playbackController.resume()

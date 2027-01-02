@@ -4,10 +4,12 @@ package com.spotify.expressive.ui.library
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,10 +24,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.spotify.expressive.data.settings.LocalAppSettings
 import com.spotify.expressive.ui.i18n.LocalAppStrings
@@ -59,11 +63,16 @@ private fun LazyListState.uncoveredRows(): IntRange {
     return if (rows.isEmpty()) IntRange.EMPTY else rows.first().index..rows.last().index
 }
 
-/** Schwebender Knopf, der zum laufenden Song scrollt, solange dessen Zeile nicht zu sehen ist. */
+/**
+ * Schwebender Knopf, der zum laufenden Song scrollt, solange dessen Zeile nicht zu sehen ist.
+ *
+ * @param bottomPx Abstand zum unteren Rand. Ändert er sich, etwa durch eine Meldung, gleitet der Knopf dorthin.
+ */
 @Composable
 internal fun JumpToPlayingSongButton(
     listState: LazyListState,
     playingRows: List<Int>,
+    bottomPx: () -> Int,
     modifier: Modifier = Modifier,
 ) {
     val texts = LocalAppStrings.current.playlistCareTexts
@@ -74,9 +83,17 @@ internal fun JumpToPlayingSongButton(
     val target by remember(listState, playingRows) {
         derivedStateOf { jumpTarget(playingRows, listState.uncoveredRows()) }
     }
+    val latestBottomPx by rememberUpdatedState(bottomPx)
+    val bottomTarget by remember { derivedStateOf { latestBottomPx() } }
+    val bottom = animateIntAsState(
+        targetValue = bottomTarget,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "jumpButtonBottom",
+    )
     AnimatedVisibility(
         visible = target != null,
-        modifier = modifier,
+        // Erst beim Platzieren gelesen, damit sich während des Gleitens nichts neu aufbaut
+        modifier = modifier.offset { IntOffset(x = 0, y = -bottom.value) },
         enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
             scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.6f),
         exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +

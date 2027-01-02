@@ -3,6 +3,7 @@ package com.spotify.expressive.data.auth
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -35,9 +36,9 @@ data class AuthTokens(
  * Speichert `access_token`, `refresh_token` und `expires_at` im DataStore und hält zusätzlich einen
  * In-Memory-[StateFlow], damit OkHttp-Interceptors ohne Disk-I/O auf das Token zugreifen können.
  */
-class TokenManager(context: Context, appScope: CoroutineScope) {
+class TokenManager internal constructor(private val dataStore: DataStore<Preferences>, appScope: CoroutineScope) {
 
-    private val dataStore = context.applicationContext.authDataStore
+    constructor(context: Context, appScope: CoroutineScope) : this(context.applicationContext.authDataStore, appScope)
 
     /** `null` = noch nicht geladen; `Optional`-artige Unterscheidung über [TokenSnapshot]. */
     val tokens: StateFlow<TokenSnapshot> = dataStore.data
@@ -45,6 +46,8 @@ class TokenManager(context: Context, appScope: CoroutineScope) {
             TokenSnapshot.Loaded(
                 tokens = prefs.toTokens(),
                 clientId = SpotifyConfig.normalizeClientId(prefs[KEY_CLIENT_ID].orEmpty()),
+                loggedInAt = prefs[KEY_LOGGED_IN_AT],
+                isSessionExpired = prefs[KEY_SESSION_EXPIRED] == true,
             )
         }
         .stateIn(appScope, SharingStarted.Eagerly, TokenSnapshot.Loading)
@@ -59,6 +62,10 @@ class TokenManager(context: Context, appScope: CoroutineScope) {
         data class Loaded(
             val tokens: AuthTokens?,
             val clientId: String,
+            /** Zeitpunkt der Anmeldung; bei Logins aus älteren Versionen unbekannt. */
+            val loggedInAt: Long? = null,
+            /** Spotify hat den letzten Login beendet, und seitdem hat sich niemand angemeldet oder abgemeldet. */
+            val isSessionExpired: Boolean = false,
         ) : TokenSnapshot
     }
 
@@ -93,21 +100,29 @@ class TokenManager(context: Context, appScope: CoroutineScope) {
     /** Schneller, nicht-suspendierender Zugriff für Interceptors. */
     fun cachedTokens(): AuthTokens? = (tokens.value as? TokenSnapshot.Loaded)?.tokens
 
-    suspend fun save(accessToken: String, refreshToken: String?, expiresInSeconds: Long) {
+    /** @param loggedInAt nur bei einer neuen Anmeldung, denn beim Erneuern läuft Spotifys Frist einfach weiter. */
+    suspend fun save(accessToken: String, refreshToken: String?, expiresInSeconds: Long, loggedInAt: Long? = null) {
         val expiresAt = System.currentTimeMillis() + expiresInSeconds * 1000L
         dataStore.edit { prefs ->
             prefs[KEY_ACCESS_TOKEN] = accessToken
             // Spotify liefert beim Refresh nicht immer einen neuen refresh_token -> alten behalten.
             if (!refreshToken.isNullOrBlank()) prefs[KEY_REFRESH_TOKEN] = refreshToken
             prefs[KEY_EXPIRES_AT] = expiresAt
+            if (loggedInAt != null) {
+                prefs[KEY_LOGGED_IN_AT] = loggedInAt
+                prefs.remove(KEY_SESSION_EXPIRED)
+            }
         }
     }
 
-    suspend fun clear() {
+    /** @param isSessionExpired `true`, wenn Spotify den Login beendet hat und nicht der Nutzer. */
+    suspend fun clear(isSessionExpired: Boolean = false) {
         dataStore.edit { prefs ->
             prefs.remove(KEY_ACCESS_TOKEN)
             prefs.remove(KEY_REFRESH_TOKEN)
             prefs.remove(KEY_EXPIRES_AT)
+            prefs.remove(KEY_LOGGED_IN_AT)
+            if (isSessionExpired) prefs[KEY_SESSION_EXPIRED] = true else prefs.remove(KEY_SESSION_EXPIRED)
             prefs.remove(KEY_PKCE_VERIFIER)
             prefs.remove(KEY_PKCE_STATE)
             prefs.remove(KEY_PKCE_CLIENT_ID)
@@ -160,6 +175,8 @@ class TokenManager(context: Context, appScope: CoroutineScope) {
         val KEY_ACCESS_TOKEN = stringPreferencesKey("access_token")
         val KEY_REFRESH_TOKEN = stringPreferencesKey("refresh_token")
         val KEY_EXPIRES_AT = longPreferencesKey("expires_at")
+        val KEY_LOGGED_IN_AT = longPreferencesKey("logged_in_at")
+        val KEY_SESSION_EXPIRED = booleanPreferencesKey("session_expired")
         val KEY_PKCE_VERIFIER = stringPreferencesKey("pkce_code_verifier")
         val KEY_PKCE_STATE = stringPreferencesKey("pkce_state")
         val KEY_PKCE_CLIENT_ID = stringPreferencesKey("pkce_client_id")

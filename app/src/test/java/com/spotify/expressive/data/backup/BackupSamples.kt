@@ -31,6 +31,8 @@ internal object BackupSamples {
         "pinned_playlist_ids" to "37i9dQ\n5xYz",
         "library_folders" to """[{"id":"f1","name":"Sommer ☀️","playlistIds":["37i9dQ","5xYz"]},{"id":"f2","name":"Ruhig \"leise\"","playlistIds":[]}]""",
         "playlist_last_played" to "37i9dQ\t1798700000000\n5xYz\t1798600000000",
+        "song_ranges" to "spotify:track:a\t30000\t150000\nspotify:track:b\t5000\t0",
+        "podcast_rules" to "show1\t1.5\t45000",
         "playlist_play_counts" to "37i9dQ\t42\n5xYz\t7",
         "merged_recent_playlist_plays" to "37i9dQ@1798700000000\n5xYz@1798600000000",
         "local_podcast_progress" to "ep1\tspotify:episode:ep1\tFolge 1: Start\tshow1\tPodcast\thttps://i.scdn.co/image/1\t3600000\t120000\t1798700000000",

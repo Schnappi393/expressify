@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#fonctionnalités)
-[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
+[![Release](https://img.shields.io/badge/Version-v1.13.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.13.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-configurer-votre-propre-client-id-spotify-gratuit)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -69,11 +69,12 @@
 - **Organisation :** Tri par les plus écoutés, récents, nom, nombre de titres ou créateur ; vue grille/liste, épinglage, dossiers locaux, recherche rapide et pagination complète (1 000+ titres).
 - **Smart Mixes & statistiques :** Mix locaux (Favoris oubliés, Décennies, Artistes), Top 50, Audio DNA et bilan hebdomadaire avec graphique sur 7 jours et carte thermique horaire.
 - **Restaurer, importer et créer :** Enregistrez un tri dans Spotify, repérez les titres devenus indisponibles, retrouvez des versions précédentes, importez des playlists depuis un texte/CSV et exportez-les, écoutez des dossiers entiers, enregistrez la file d’attente comme playlist et créez vos pochettes.
+- **Boucles, blocage et écran d’accueil :** Répétez un extrait ou donnez à un titre son propre début et sa propre fin, bloquez des titres et des artistes, mémorisez la vitesse et l’intro de chaque podcast, filtrez la recherche par année et par genre et lancez des playlists depuis une icône ou un widget.
 - **Podcasts :** Chapitres, vitesse de lecture, progression, notifications de nouveaux épisodes et bouton **« Ouvrir la vidéo dans Spotify »** à la seconde près.
 - **Cartes à partager & crédits :** Partage de paroles en image stylisée ; producteurs, auteurs, label, ISRC et infos Wikipédia.
 
 ### Intégration système
-- **4 widgets Material 3 Expressive :** Compact Pill (3×1), Turntable/Vinyl (2×2), Player Card (4×2) et Expanded Queue (4×3) avec configurateur en direct.
+- **5 widgets Material 3 Expressive :** Compact Pill (3×1), Turntable/Vinyl (2×2), Player Card (4×2) et Expanded Queue (4×3) avec configurateur en direct, ainsi que Playlists préférées (4×2).
 - **Tuile Paramètres rapides & réveil musical :** Contrôle instantané depuis le panneau rapide et réveil en musique.
 - **Mise à jour intégrée & console de diagnostic :** Vérification automatique via GitHub Releases et écran « Nouveautés ».
 

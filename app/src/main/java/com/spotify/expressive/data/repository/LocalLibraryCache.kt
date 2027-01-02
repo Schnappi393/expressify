@@ -39,6 +39,7 @@ data class CachedTrackEntry(
     val addedAt: String? = null,
     val popularity: Int? = null,
     val releaseYear: String? = null,
+    val artistIds: List<String> = emptyList(),
 )
 
 @Serializable
@@ -93,8 +94,8 @@ object LocalLibraryCacheCodec {
         explicitNulls = false
     }
 
-    fun encodePlaylists(playlists: List<Playlist>): String {
-        val entries = playlists.take(MAX_CACHED_PLAYLISTS).map { p ->
+    fun encodePlaylists(playlists: List<Playlist>, limit: Int = MAX_CACHED_PLAYLISTS): String {
+        val entries = playlists.take(limit).map { p ->
             CachedPlaylistEntry(
                 id = p.id,
                 uri = p.uri,
@@ -148,6 +149,7 @@ object LocalLibraryCacheCodec {
                 addedAt = t.addedAt,
                 popularity = t.popularity,
                 releaseYear = t.releaseYear,
+                artistIds = t.artistIds,
             )
         }
         return json.encodeToString(entries)
@@ -170,6 +172,7 @@ object LocalLibraryCacheCodec {
                     addedAt = e.addedAt?.takeIf { it.isNotBlank() },
                     popularity = e.popularity,
                     releaseYear = e.releaseYear?.takeIf { it.isNotBlank() },
+                    artistIds = e.artistIds,
                 )
             }
         }.getOrDefault(emptyList())
@@ -299,6 +302,11 @@ class LocalLibraryCache(context: Context) {
         appContext.getSharedPreferences(ALBUM_PREFS_NAME, Context.MODE_PRIVATE)
     }
 
+    /** Auch eine eigene Datei: Hier stehen alle bekannten Playlists, nicht nur die erste Seite. */
+    private val knownPlaylistPrefs by lazy {
+        appContext.getSharedPreferences(KNOWN_PLAYLIST_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     @Volatile
     private var legacyCleared = false
 
@@ -322,6 +330,16 @@ class LocalLibraryCache(context: Context) {
 
     fun loadPlaylists(): List<Playlist> =
         LocalLibraryCacheCodec.decodePlaylists(prefs.getString(KEY_PLAYLISTS, null))
+
+    fun saveKnownPlaylists(playlists: List<Playlist>) {
+        runCatching {
+            val json = LocalLibraryCacheCodec.encodePlaylists(playlists, limit = playlists.size)
+            knownPlaylistPrefs.edit().putString(KEY_KNOWN_PLAYLISTS, json).apply()
+        }
+    }
+
+    fun loadKnownPlaylists(): List<Playlist> =
+        LocalLibraryCacheCodec.decodePlaylists(knownPlaylistPrefs.getString(KEY_KNOWN_PLAYLISTS, null))
 
     fun saveShows(shows: List<PodcastShow>) {
         runCatching {
@@ -366,6 +384,7 @@ class LocalLibraryCache(context: Context) {
         runCatching {
             prefs.edit().clear().apply()
             albumPrefs.edit().clear().apply()
+            knownPlaylistPrefs.edit().clear().apply()
             clearLegacyPrefsOnce()
         }
     }
@@ -378,5 +397,7 @@ class LocalLibraryCache(context: Context) {
         const val KEY_USER = "cached_user_json"
         const val ALBUM_PREFS_NAME = "spotify_saved_albums_cache"
         const val KEY_ALBUMS = "saved_albums_json"
+        const val KNOWN_PLAYLIST_PREFS_NAME = "spotify_known_playlists_cache"
+        const val KEY_KNOWN_PLAYLISTS = "known_playlists_json"
     }
 }

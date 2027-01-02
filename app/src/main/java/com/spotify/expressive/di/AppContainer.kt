@@ -1,6 +1,10 @@
 package com.spotify.expressive.di
 
 import android.content.Context
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.spotify.expressive.BuildConfig
 import com.spotify.expressive.data.SpotifyConfig
 import com.spotify.expressive.data.api.RateLimitInterceptor
@@ -14,10 +18,14 @@ import com.spotify.expressive.data.audio.EqualizerManager
 import com.spotify.expressive.data.audio.SleepTimerManager
 import com.spotify.expressive.data.backup.AndroidBackupAccess
 import com.spotify.expressive.data.backup.BackupRepository
+import com.spotify.expressive.data.blocklist.BlockedSongGuard
+import com.spotify.expressive.data.blocklist.LocalBlocklistRepository
+import com.spotify.expressive.data.blocklist.blocks
 import com.spotify.expressive.data.credits.SongCreditsRepository
 import com.spotify.expressive.data.history.ListeningHistoryRepository
 import com.spotify.expressive.data.link.HttpShortLinkResolver
 import com.spotify.expressive.data.lyrics.LyricsTranslationManager
+import com.spotify.expressive.data.playback.PlaybackRuleRunner
 import com.spotify.expressive.data.remote.SpotifyRemoteManager
 import com.spotify.expressive.data.repository.BackgroundPlaylistOrderSaver
 import com.spotify.expressive.data.repository.CachedPlaylistIndexRepository
@@ -28,6 +36,7 @@ import com.spotify.expressive.data.repository.SpotifyNewReleasesRepository
 import com.spotify.expressive.data.repository.SpotifyNewReleasesSource
 import com.spotify.expressive.data.sensor.SensorGestureManager
 import com.spotify.expressive.data.settings.AccentPreset
+import com.spotify.expressive.data.settings.PlaybackRuleStore
 import com.spotify.expressive.data.settings.SettingsRepository
 import com.spotify.expressive.data.transfer.AndroidSongListFiles
 import com.spotify.expressive.data.update.ChangelogManager
@@ -36,14 +45,21 @@ import com.spotify.expressive.diagnostics.DiagnosticsNetworkInterceptor
 import com.spotify.expressive.domain.link.ShortLinkResolver
 import com.spotify.expressive.diagnostics.LogCategory
 import com.spotify.expressive.domain.model.PlayerUiState
+import com.spotify.expressive.domain.playback.PlaybackRuleEngine
+import com.spotify.expressive.domain.playback.PlaybackRules
 import com.spotify.expressive.domain.repository.AuthRepository
 import com.spotify.expressive.domain.repository.AuthState
+import com.spotify.expressive.domain.login.SavedLogin
+import com.spotify.expressive.system.LoginReminder
+import com.spotify.expressive.domain.repository.BlocklistRepository
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.NewReleasesRepository
 import com.spotify.expressive.domain.repository.PlaybackController
 import com.spotify.expressive.domain.repository.PlaylistVersionRepository
 import com.spotify.expressive.system.MusicAlarmManager
 import com.spotify.expressive.system.NewReleaseMonitor
+import com.spotify.expressive.system.PlaybackWatch
+import com.spotify.expressive.system.PlaybackWatchService
 import com.spotify.expressive.system.PodcastEpisodeMonitor
 import com.spotify.expressive.system.SleepTimerService
 import com.spotify.expressive.system.SpotifyQuickSettingsTileService
@@ -56,15 +72,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -77,10 +96,16 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.File
 import java.util.concurrent.TimeUnit
+import com.spotify.expressive.widget.PlaylistWidgetUpdater
+import com.spotify.expressive.widget.playlistWidgetContents
 
 sealed interface PendingAppLaunchAction {
     data object ShuffleLikedSongs : PendingAppLaunchAction
     data object PlayLastPlaylist : PendingAppLaunchAction
+
+    /** Playlist vom Startbildschirm. Keine Datenklasse: Zweimal auf dieselbe zu tippen sind zwei Aufrufe. */
+    class OpenPlaylist(val playlistId: String, val play: Boolean) : PendingAppLaunchAction
+
     data class OpenPodcastEpisode(
         val showId: String,
         val showName: String,
@@ -245,10 +270,33 @@ class AppContainer(context: Context) {
 
     val playbackController: PlaybackController get() = remoteManager
 
+    private val playbackRuleEngine = PlaybackRuleEngine()
+
     val sleepTimerManager = SleepTimerManager(
         context = context,
         playbackController = remoteManager,
         scope = appScope,
+        songEndMs = { playbackRuleEngine.endOf(it.trackUri, it.duration) },
+    )
+
+    private val playbackWakeLock by lazy {
+        appContext.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "${appContext.packageName}:PlaybackWatch")
+            .apply { setReferenceCounted(false) }
+    }
+
+    /** Hält die App im Hintergrund am Leben, solange sie in die Wiedergabe eingreifen soll. */
+    val playbackWatch = PlaybackWatch(
+        scope = appScope,
+        playerState = remoteManager.playerState,
+        isRemoteConnected = remoteManager.isRemoteConnected,
+        isAppVisible = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
+            .map { it.isAtLeast(Lifecycle.State.STARTED) }
+            .stateIn(appScope, SharingStarted.Eagerly, false),
+        refresh = remoteManager::refreshPlayerState,
+        startService = { PlaybackWatchService.start(appContext) },
+        keepAwake = { playbackWakeLock.acquire(it) },
+        now = SystemClock::elapsedRealtime,
     )
 
     val songCreditsRepository = SongCreditsRepository(
@@ -308,15 +356,50 @@ class AppContainer(context: Context) {
         scope = appScope,
     )
 
+    val blocklistRepository: BlocklistRepository = LocalBlocklistRepository(
+        store = settingsRepository.backupStore,
+        scope = appScope,
+    )
+
+    /** Überspringt, was auf der Sperrliste steht. */
+    val blockedSongGuard = BlockedSongGuard(
+        playerState = remoteManager.playerState,
+        blocklist = blocklistRepository.blocklist,
+        skipNext = remoteManager::skipNext,
+        skipPrevious = remoteManager::skipPrevious,
+        pause = remoteManager::pause,
+        loadArtists = { songId -> libraryRepository.trackDetail(songId).getOrNull()?.second },
+        scope = appScope,
+        mustKeepPlaying = { isAlarmRinging() },
+    )
+
+    val playbackRules: PlaybackRules = PlaybackRuleRunner(
+        scope = appScope,
+        controller = remoteManager,
+        truth = remoteManager,
+        store = PlaybackRuleStore(settingsRepository.backupStore, appScope),
+        engine = playbackRuleEngine,
+        stopsAtSongEnd = sleepTimerManager.state
+            .map { it.isActive && it.endOfTrackMode }
+            .stateIn(appScope, SharingStarted.Eagerly, false),
+        onNeeded = { playbackWatch.setNeeded("rules", it) },
+        isBeingSkipped = { blockedSongGuard.skippingUri == it },
+        now = SystemClock::elapsedRealtime,
+        log = { DiagnosticsLogger.logInfo(LogCategory.PLAYBACK, it) },
+    )
+
     val musicAlarmManager = MusicAlarmManager(
         context = context,
         playbackController = remoteManager,
         libraryRepository = libraryRepository,
         json = json,
         scope = appScope,
+        isBlocked = { track -> blocklistRepository.blocklist.value.blocks(track) },
         // Ein noch laufender Sleep-Timer würde den Wecker sonst wieder anhalten
         onAlarmStart = { sleepTimerManager.cancel(userMessage = null) },
     )
+
+    private fun isAlarmRinging(): Boolean = musicAlarmManager.isAlarmPlaying.value
 
     val podcastEpisodeMonitor = PodcastEpisodeMonitor(
         context = context,
@@ -339,6 +422,15 @@ class AppContainer(context: Context) {
 
     private val newReleaseMonitor = NewReleaseMonitor(context)
 
+    /** Erinnert vor dem Ende des Spotify-Logins; liest die Anmeldung nur. */
+    val loginReminder = LoginReminder(
+        context = context,
+        login = tokenManager.tokens.map { snapshot ->
+            (snapshot as? TokenManager.TokenSnapshot.Loaded)?.takeIf { it.tokens != null }?.let { SavedLogin(it.loggedInAt) }
+        },
+        scope = appScope,
+    )
+
     val newReleasesRepository: NewReleasesRepository = SpotifyNewReleasesRepository(
         source = SpotifyNewReleasesSource(apiService),
         store = PrefsNewReleasesStore(context),
@@ -350,6 +442,21 @@ class AppContainer(context: Context) {
         log = { DiagnosticsLogger.logInfo(LogCategory.HTTP, it) },
     )
 
+    /** Widgets mit Lieblings-Playlists auf dem Startbildschirm. */
+    val playlistWidgets = PlaylistWidgetUpdater(
+        context = appContext,
+        contents = playlistWidgetContents(
+            authState = authManager.authState,
+            pinnedIds = settingsRepository.savedPinnedPlaylistIds,
+            known = libraryRepository.knownPlaylists.filterNotNull(),
+        ),
+        languages = flow {
+            settingsRepository.isLoaded.first { it }
+            emitAll(settingsRepository.settings.map { it.appLanguage }.distinctUntilChanged())
+        },
+        scope = appScope,
+    )
+
     private val albumColorsStore = AlbumColorsStore(appContext).apply { restore() }
 
     /** Wartet, bis Anmeldung und Einstellungen gelesen sind und das erste Bild richtig aussehen kann. */
@@ -359,6 +466,16 @@ class AppContainer(context: Context) {
     }
 
     init {
+        appScope.launch {
+            blocklistRepository.blocklist
+                .map { !it.isEmpty }
+                .distinctUntilChanged()
+                .collect { hasEntries -> playbackWatch.setNeeded("sperrliste", hasEntries) }
+        }
+        appScope.launch {
+            playbackRules.loop.map { it != null }.distinctUntilChanged()
+                .collect { isLooping -> playbackWatch.setNeeded("schleife", isLooping, alsoElsewhere = true) }
+        }
         // Auch im Hintergrund, damit die gespeicherten Farben immer zum gespeicherten Song gehören
         appScope.launch {
             combine(remoteManager.playerState, settingsRepository.settings) { state, settings ->
@@ -451,6 +568,15 @@ class AppContainer(context: Context) {
         }
         appScope.launch {
             authManager.authState.collect { if (it == AuthState.LoggedOut) newReleaseMonitor.cancelNotifications() }
+        }
+        appScope.launch {
+            authManager.authState.collect {
+                when (it) {
+                    AuthState.LoggedIn -> loginReminder.schedule()
+                    AuthState.LoggedOut -> loginReminder.clear()
+                    AuthState.Loading -> Unit
+                }
+            }
         }
     }
 

@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-12%20–%2017%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://github.com/Schnappi393/expressify/releases/latest)
 [![Design](https://img.shields.io/badge/UI-Material%203%20Expressive-6750A4)](#功能特性)
-[![Release](https://img.shields.io/badge/Version-v1.12.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.12.0)
+[![Release](https://img.shields.io/badge/Version-v1.13.0-1DB954?logo=spotify&logoColor=white)](https://github.com/Schnappi393/expressify/releases/tag/v1.13.0)
 [![Auth](https://img.shields.io/badge/Login-OAuth%202.0%20PKCE-blue)](#2-配置你自己的免费-spotify-client-id)
 [![APK](https://img.shields.io/badge/APK-~17%20MB-orange)](https://github.com/Schnappi393/expressify/releases/latest)
 
@@ -69,6 +69,7 @@
 - **排序与整理：** 支持按“最常收听”、最近播放、名称、曲目数或创建者排序；网格/列表视图、置顶歌单、本地文件夹、快速搜索与完整分页（支持 1,000+ 首歌曲）。
 - **智能歌单与统计：** 本地生成 Mix（遗忘的最爱、年代、艺人）、Top 50 统计、Audio DNA 与每周回顾（7 天图表与收听时段热力图）。
 - **恢复、导入与设计：** 将排序结果保存到 Spotify、查找已无法播放的歌曲、恢复歌单的早期版本、从文本/CSV 导入歌单并导出、播放整个文件夹、将播放队列存为歌单，以及设计专属封面。
+- **片段循环、屏蔽列表与主屏幕：** 循环播放歌曲片段或自定义起止位置、屏蔽歌曲和艺人、为每个播客记住速度和片头、按年份和流派筛选搜索结果，并通过主屏幕图标或小组件播放歌单。
 - **播客功能：** 章节跳转、倍速播放、进度记忆、新剧集通知，以及按当前秒数直达官方 App 的 **“在 Spotify 中打开视频”** 按钮。
 - **分享卡片与歌曲信息：** 将歌词生成精美图片分享；查看制作人、词曲作者、厂牌、ISRC 与维基百科背景。
 

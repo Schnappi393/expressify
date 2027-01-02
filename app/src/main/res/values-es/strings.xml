@@ -34,4 +34,14 @@
     <string name="widget_queue_header">A CONTINUACIÓN EN LA COLA</string>
     <string name="widget_tap_to_play">Toca para reproducir</string>
     <string name="widget_start_playback">Iniciar reproducción</string>
+    <string name="widget_playlists_name">Expressify • Playlists favoritas (4x2)</string>
+    <string name="widget_playlists_desc">Tus playlists fijadas con su portada. Toca una para reproducirla.</string>
+    <string name="widget_playlists_sample_1">Mañana</string>
+    <string name="widget_playlists_sample_2">De viaje</string>
+    <string name="widget_playlists_sample_3">Enfoque</string>
+    <string name="widget_playlists_sample_4">Deporte</string>
+    <string name="widget_playlists_sample_5">Fiesta</string>
+    <string name="widget_playlists_sample_6">Relax</string>
+    <string name="widget_playlists_sample_7">Cocina</string>
+    <string name="widget_playlists_sample_8">Años 90</string>
 </resources>

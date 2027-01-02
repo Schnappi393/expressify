@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,12 +81,14 @@ internal fun ExpressiveSnackbarHost(
     hostState: SnackbarHostState,
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
+    onHeightChange: (Int) -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     SnackbarHost(
         hostState = hostState,
         modifier = modifier
-            .padding(bottom = bottomPadding, start = 16.dp, end = 16.dp),
+            .padding(bottom = bottomPadding, start = 16.dp, end = 16.dp)
+            .onSizeChanged { onHeightChange(it.height) },
     ) { data ->
         val actionLabel = data.visuals.actionLabel
         Surface(

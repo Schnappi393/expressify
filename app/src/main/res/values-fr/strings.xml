@@ -34,4 +34,14 @@
     <string name="widget_queue_header">À SUIVRE DANS LA FILE</string>
     <string name="widget_tap_to_play">Touchez pour lire</string>
     <string name="widget_start_playback">Lancer la lecture</string>
+    <string name="widget_playlists_name">Expressify • Playlists favorites (4x2)</string>
+    <string name="widget_playlists_desc">Vos playlists épinglées avec leur pochette. Touchez-en une pour la lire.</string>
+    <string name="widget_playlists_sample_1">Matin</string>
+    <string name="widget_playlists_sample_2">En route</string>
+    <string name="widget_playlists_sample_3">Concentration</string>
+    <string name="widget_playlists_sample_4">Sport</string>
+    <string name="widget_playlists_sample_5">Fête</string>
+    <string name="widget_playlists_sample_6">Détente</string>
+    <string name="widget_playlists_sample_7">Cuisine</string>
+    <string name="widget_playlists_sample_8">Années 90</string>
 </resources>

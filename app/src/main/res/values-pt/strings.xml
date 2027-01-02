@@ -34,4 +34,14 @@
     <string name="widget_queue_header">A SEGUIR NA FILA</string>
     <string name="widget_tap_to_play">Toque para tocar</string>
     <string name="widget_start_playback">Iniciar reprodução</string>
+    <string name="widget_playlists_name">Expressify • Playlists favoritas (4x2)</string>
+    <string name="widget_playlists_desc">Suas playlists fixadas com a capa. Toque em uma para ouvir.</string>
+    <string name="widget_playlists_sample_1">Manhã</string>
+    <string name="widget_playlists_sample_2">Viagem</string>
+    <string name="widget_playlists_sample_3">Foco</string>
+    <string name="widget_playlists_sample_4">Treino</string>
+    <string name="widget_playlists_sample_5">Festa</string>
+    <string name="widget_playlists_sample_6">Relaxar</string>
+    <string name="widget_playlists_sample_7">Cozinha</string>
+    <string name="widget_playlists_sample_8">Anos 90</string>
 </resources>

@@ -17,8 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -63,6 +66,7 @@ import com.spotify.expressive.ui.components.expressiveSheetProperties
 import com.spotify.expressive.ui.components.rememberExpandedModalSheetState
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.fill
+import com.spotify.expressive.ui.i18n.homeScreenTexts
 import com.spotify.expressive.ui.i18n.playlistTexts
 
 @Composable
@@ -143,6 +147,7 @@ fun LibraryPlaylistActionSheet(
     onOpen: () -> Unit,
     onTogglePin: () -> Unit,
     onMoveToFolder: () -> Unit,
+    onAddToHomeScreen: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
@@ -162,6 +167,7 @@ fun LibraryPlaylistActionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -239,6 +245,18 @@ fun LibraryPlaylistActionSheet(
                     onMoveToFolder()
                 },
             )
+            if (onAddToHomeScreen != null) {
+                ActionOptionRow(
+                    icon = Icons.AutoMirrored.Rounded.AddToHomeScreen,
+                    title = strings.homeScreenTexts.addToHomeScreen,
+                    subtitle = strings.homeScreenTexts.addToHomeScreenSubtitle,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        onDismiss()
+                        onAddToHomeScreen()
+                    },
+                )
+            }
         }
     }
 }

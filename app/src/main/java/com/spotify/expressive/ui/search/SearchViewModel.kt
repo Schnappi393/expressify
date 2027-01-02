@@ -1,13 +1,9 @@
-@file:OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
-
 package com.spotify.expressive.ui.search
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.spotify.expressive.ui.i18n.errorText
-import com.spotify.expressive.data.history.SearchHistoryRepository
 import com.spotify.expressive.data.search.SearchFilterCategory
 import com.spotify.expressive.data.search.filterLibraryLocally
 import com.spotify.expressive.domain.model.Album
@@ -18,22 +14,32 @@ import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.SearchResults
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
+import com.spotify.expressive.domain.repository.SearchHistory
+import com.spotify.expressive.domain.search.SearchFilters
+import com.spotify.expressive.domain.search.SearchKind
+import com.spotify.expressive.domain.search.YearRange
+import com.spotify.expressive.domain.search.buildSearchQuery
+import com.spotify.expressive.domain.search.cleanGenre
+import com.spotify.expressive.domain.search.count
+import com.spotify.expressive.domain.search.withPage
+import com.spotify.expressive.domain.search.withoutDuplicates
 import com.spotify.expressive.ui.i18n.browseTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
+import com.spotify.expressive.ui.i18n.errorText
+import com.spotify.expressive.ui.i18n.searchTexts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -71,6 +77,15 @@ sealed interface TopSearchResult {
     data class PlaylistResult(val playlist: Playlist, override val score: Float) : TopSearchResult
 }
 
+/** Nachladen einer Art. Ohne Stand wartet die Liste darauf, dass ans Ende gescrollt wird. */
+@Immutable
+sealed interface LoadMoreState {
+    data object Loading : LoadMoreState
+
+    /** Bleibt stehen, bis der Nutzer es erneut versucht. */
+    data class Failed(val message: String) : LoadMoreState
+}
+
 @Immutable
 data class SearchUiState(
     val query: String = "",
@@ -83,7 +98,21 @@ data class SearchUiState(
     val libraryOnlyMode: Boolean = false,
     val activeFilter: SearchFilterCategory = SearchFilterCategory.ALL,
     val errorMessage: String? = null,
-)
+    /** Gewählte Filter; in der eigenen Bibliothek ruhen sie, siehe [activeFilters]. */
+    val filters: SearchFilters = SearchFilters(),
+    val loadMore: Map<SearchKind, LoadMoreState> = emptyMap(),
+) {
+    val activeFilters: SearchFilters get() = if (libraryOnlyMode) SearchFilters() else filters
+
+    val hasSearch: Boolean get() = query.isNotBlank() || activeFilters.isActive
+
+    /** Reiter ohne die Arten, für die Spotify einen gewählten Filter nicht kennt. */
+    val availableCategories: List<SearchFilterCategory>
+        get() = SearchFilterCategory.entries.filter { it.kind == null || it.kind in activeFilters.kinds }
+
+    /** Ob es von der gewählten Art noch mehr Treffer gibt. */
+    val canLoadMore: Boolean get() = activeFilter.kind in results.nextOffsets
+}
 
 private val DEFAULT_SEARCH_CATEGORY_ORDER = listOf(
     SearchSectionCategory.ARTISTS,
@@ -94,10 +123,25 @@ private val DEFAULT_SEARCH_CATEGORY_ORDER = listOf(
     SearchSectionCategory.PLAYLISTS,
 )
 
+/** Was gesucht wird. Treffer, weitere Seiten und laufende Abfragen gehören immer zu genau einem Schlüssel. */
+private data class SearchKey(val text: String, val isLibraryOnly: Boolean, val filters: SearchFilters) {
+    val isEmpty: Boolean get() = text.isEmpty() && !filters.isActive
+}
+
+private val SearchUiState.searchKey: SearchKey get() = SearchKey(query.trim(), libraryOnlyMode, activeFilters)
+
+private fun SearchUiState.withoutResults(): SearchUiState = copy(
+    results = SearchResults(),
+    topResult = null,
+    orderedCategories = DEFAULT_SEARCH_CATEGORY_ORDER,
+)
+
 class SearchViewModel(
     private val libraryRepository: LibraryRepository,
-    private val searchHistoryRepository: SearchHistoryRepository? = null,
-) : ViewModel() {
+    private val searchHistoryRepository: SearchHistory? = null,
+    private val typingPauseMs: Long = 300L,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
 
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
@@ -117,32 +161,14 @@ class SearchViewModel(
     private var cachedLibrary = CachedLibrarySnapshot()
     private var albumRefresh: Job? = null
 
-    init {
-        // Live-Debounce-Suche mit 300ms Verzögerung (reagiert sofort auf Wechsel in "Nur Bibliothek")
-        viewModelScope.launch {
-            combine(
-                _uiState.map { it.query }.distinctUntilChanged().debounce(300L),
-                _uiState.map { it.libraryOnlyMode }.distinctUntilChanged(),
-            ) { query, libraryOnly -> query to libraryOnly }
-                .collectLatest { (query, libraryOnly) ->
-                    val trimmed = query.trim()
-                    if (trimmed.isEmpty()) {
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                isRefreshing = false,
-                                results = SearchResults(),
-                                topResult = null,
-                                orderedCategories = DEFAULT_SEARCH_CATEGORY_ORDER,
-                                errorMessage = null,
-                            )
-                        }
-                        return@collectLatest
-                    }
-                    performSearch(trimmed, isUserRefresh = false, libraryOnly = libraryOnly)
-                }
-        }
+    /** Wartet beim Tippen kurz ab und sucht dann; jede neue Eingabe bricht beides ab. */
+    private var searchJob: Job? = null
+    private val pageJobs = HashMap<SearchKind, Job>()
 
+    /** Suche, zu der die Treffer in [uiState] gehören. */
+    private var shownKey: SearchKey? = null
+
+    init {
         viewModelScope.launch {
             // Später eintreffende Alben noch in die angezeigten Treffer aufnehmen
             libraryRepository.savedAlbums.drop(1).collect {
@@ -170,56 +196,114 @@ class SearchViewModel(
         albumRefresh = viewModelScope.launch { libraryRepository.refreshSavedAlbums(force = force) }
     }
 
-    fun onQueryChange(newQuery: String) {
-        _uiState.update {
-            it.copy(
-                query = newQuery,
-                isLoading = newQuery.isNotBlank(),
-                errorMessage = null,
-            )
-        }
-    }
+    fun onQueryChange(newQuery: String) = changeInput { it.copy(query = newQuery) }
 
-    fun clearQuery() {
-        _uiState.update {
-            it.copy(
-                query = "",
-                isLoading = false,
-                isRefreshing = false,
-                results = SearchResults(),
-                topResult = null,
-                orderedCategories = DEFAULT_SEARCH_CATEGORY_ORDER,
-                errorMessage = null,
-            )
-        }
-    }
+    fun clearQuery() = changeInput { it.copy(query = "") }
+
+    fun toggleLibraryOnlyMode() = changeInput { it.copy(libraryOnlyMode = !it.libraryOnlyMode) }
+
+    fun setYears(years: YearRange?) = changeInput { it.copy(filters = it.filters.copy(years = years)) }
+
+    fun setGenre(genre: String?) = changeInput { it.copy(filters = it.filters.copy(genre = genre?.let(::cleanGenre))) }
 
     fun setFilter(filter: SearchFilterCategory) {
-        _uiState.update { it.copy(activeFilter = filter) }
+        _uiState.update { if (filter in it.availableCategories) it.copy(activeFilter = filter) else it }
     }
 
-    fun toggleLibraryOnlyMode() {
-        _uiState.update { current ->
-            current.copy(
-                libraryOnlyMode = !current.libraryOnlyMode,
-                isLoading = current.query.isNotBlank(),
-                errorMessage = null,
-            )
+    /** Bricht ab, was noch zur alten Eingabe unterwegs ist, damit deren Antworten nie in die neue Suche geraten. */
+    private fun changeInput(change: (SearchUiState) -> SearchUiState) {
+        val oldKey = _uiState.value.searchKey
+        _uiState.update { old ->
+            val new = change(old)
+            if (new.activeFilter in new.availableCategories) new else new.copy(activeFilter = SearchFilterCategory.ALL)
         }
+        val key = _uiState.value.searchKey
+        // Nur ein Leerzeichen mehr oder weniger
+        if (key == oldKey) return
+
+        cancelRequests()
+        if (key.isEmpty) {
+            shownKey = null
+            _uiState.update { it.withoutResults() }
+        }
+        // Wieder bei der vorigen Eingabe: Ihre Treffer sind noch da
+        if (key.isEmpty || key == shownKey) {
+            _uiState.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = null) }
+            return
+        }
+        _uiState.update { it.copy(isLoading = true, isRefreshing = false, errorMessage = null) }
+        // Nur beim Tippen warten; Filter und „Nur Bibliothek“ wirken sofort
+        val pauseMs = if (key.text == oldKey.text) 0L else typingPauseMs
+        searchJob = viewModelScope.launch {
+            delay(pauseMs)
+            search(key, isUserRefresh = false)
+        }
+    }
+
+    private fun cancelRequests() {
+        searchJob?.cancel()
+        pageJobs.values.forEach { it.cancel() }
+        pageJobs.clear()
+        _uiState.update { it.copy(loadMore = emptyMap()) }
     }
 
     fun refresh() {
-        val trimmed = _uiState.value.query.trim()
-        if (trimmed.isEmpty()) {
+        val key = _uiState.value.searchKey
+        if (key.isEmpty) {
             _uiState.update { it.copy(isRefreshing = false) }
             return
         }
-        viewModelScope.launch {
-            if (_uiState.value.libraryOnlyMode) {
-                cachedLibrary = cachedLibrary.copy(loaded = false)
+        cancelRequests()
+        searchJob = viewModelScope.launch { search(key, isUserRefresh = true) }
+    }
+
+    /** Lädt die nächsten Treffer der gewählten Art. Läuft das schon oder ist es gescheitert, passiert nichts. */
+    fun loadMore() {
+        val kind = _uiState.value.activeFilter.kind ?: return
+        if (kind !in _uiState.value.loadMore) loadNextPage(kind)
+    }
+
+    fun retryLoadMore() {
+        val kind = _uiState.value.activeFilter.kind ?: return
+        if (_uiState.value.loadMore[kind] is LoadMoreState.Failed) loadNextPage(kind)
+    }
+
+    private fun loadNextPage(kind: SearchKind) {
+        val state = _uiState.value
+        val key = state.searchKey
+        if (key != shownKey || state.isLoading || state.isRefreshing || kind !in state.results.nextOffsets) return
+        _uiState.update { it.copy(loadMore = it.loadMore + (kind to LoadMoreState.Loading)) }
+        pageJobs[kind] = viewModelScope.launch {
+            val error = appendNextPage(key, kind)
+            _uiState.update {
+                val failed = error?.let { LoadMoreState.Failed(currentAppStrings.errorText(error, currentAppStrings.searchTexts.loadMoreFailed)) }
+                it.copy(loadMore = if (failed == null) it.loadMore - kind else it.loadMore + (kind to failed))
             }
-            performSearch(trimmed, isUserRefresh = true, libraryOnly = _uiState.value.libraryOnlyMode)
         }
+    }
+
+    /** Bringt eine Seite nichts Neues, folgen gleich die nächsten, aber nur wenige. Liefert den Fehler, falls es nicht klappt. */
+    private suspend fun appendNextPage(key: SearchKey, kind: SearchKind): Throwable? {
+        val query = buildSearchQuery(key.text, key.filters)
+        repeat(MAX_PAGES_WITHOUT_NEWS) {
+            val before = _uiState.value.results
+            val offset = before.nextOffsets[kind] ?: return null
+            val page = libraryRepository.search(query, setOf(kind), offset)
+            currentCoroutineContext().ensureActive()
+            val found = page.getOrElse { return it }
+            val liked = likedIds(found.tracks)
+            currentCoroutineContext().ensureActive()
+            _uiState.update { it.copy(results = it.results.withPage(kind, found), likedTrackIds = it.likedTrackIds + liked) }
+            if (_uiState.value.results.count(kind) > before.count(kind)) return null
+        }
+        return null
+    }
+
+    private suspend fun likedIds(tracks: List<Track>): Set<String> {
+        if (tracks.isEmpty()) return emptySet()
+        val ids = tracks.map { it.id }
+        val liked = libraryRepository.isLiked(ids).getOrDefault(emptyList())
+        return ids.zip(liked).filter { (_, isLiked) -> isLiked }.mapTo(HashSet()) { (id, _) -> id }
     }
 
     private suspend fun ensureLibraryLoaded(force: Boolean = false): CachedLibrarySnapshot {
@@ -246,63 +330,50 @@ class SearchViewModel(
         }
     }
 
-    private suspend fun performSearch(
-        query: String,
-        isUserRefresh: Boolean,
-        libraryOnly: Boolean = _uiState.value.libraryOnlyMode,
-    ) {
-        _uiState.update {
-            it.copy(
-                isLoading = !isUserRefresh && it.results.isEmpty,
-                isRefreshing = isUserRefresh,
-                errorMessage = null,
-            )
-        }
+    private suspend fun search(key: SearchKey, isUserRefresh: Boolean) {
+        val keepsResults = key == shownKey && !_uiState.value.results.isEmpty
+        _uiState.update { it.copy(isLoading = !keepsResults, isRefreshing = keepsResults, errorMessage = null) }
 
-        if (libraryOnly) {
-            showLibraryResults(query, ensureLibraryLoaded(force = isUserRefresh))
+        if (key.isLibraryOnly) {
+            val library = ensureLibraryLoaded(force = isUserRefresh)
+            currentCoroutineContext().ensureActive()
+            showLibraryResults(key.text, library)
+            shownKey = key
             return
         }
 
-        val result = libraryRepository.search(query)
-        result
-            .onSuccess { searchResults ->
-                val (topResult, orderedCategories) = rankSearchResults(query, searchResults)
-                val ids = searchResults.tracks.map { it.id }
-                val liked = if (ids.isNotEmpty()) {
-                    libraryRepository.isLiked(ids)
-                        .getOrDefault(emptyList())
-                        .zip(ids)
-                        .filter { (isLiked, _) -> isLiked }
-                        .map { (_, id) -> id }
-                        .toSet()
-                } else {
-                    emptySet()
-                }
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        results = searchResults,
-                        topResult = topResult,
-                        orderedCategories = orderedCategories,
-                        likedTrackIds = liked,
-                        errorMessage = null,
-                    )
-                }
-                viewModelScope.launch {
-                    searchHistoryRepository?.addQuery(query)
-                }
+        val answer = libraryRepository.search(buildSearchQuery(key.text, key.filters), key.filters.kinds)
+        currentCoroutineContext().ensureActive()
+        val searchResults = answer.getOrElse { error ->
+            if (!keepsResults) shownKey = null
+            _uiState.update {
+                (if (keepsResults) it else it.withoutResults()).copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    errorMessage = currentAppStrings.errorText(error, currentAppStrings.browseTexts.searchFailed),
+                )
             }
-            .onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        errorMessage = currentAppStrings.errorText(error, currentAppStrings.browseTexts.searchFailed),
-                    )
-                }
-            }
+            return
+        }.withoutDuplicates()
+        // Ohne Suchtext gibt es nichts, woran sich ein bester Treffer messen ließe
+        val (topResult, orderedCategories) =
+            if (key.text.isEmpty()) null to DEFAULT_SEARCH_CATEGORY_ORDER else rankSearchResults(key.text, searchResults)
+        val liked = likedIds(searchResults.tracks)
+        currentCoroutineContext().ensureActive()
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                isRefreshing = false,
+                results = searchResults,
+                topResult = topResult,
+                orderedCategories = orderedCategories,
+                likedTrackIds = liked,
+                errorMessage = null,
+            )
+        }
+        shownKey = key
+        // Nur der eingetippte Text gehört in den Verlauf, die Filter nicht
+        if (key.text.isNotEmpty()) addHistoryQuery(key.text)
     }
 
     private fun showLibraryResults(query: String, snap: CachedLibrarySnapshot) {
@@ -314,7 +385,7 @@ class SearchViewModel(
             savedShows = snap.savedShows,
             savedEpisodes = snap.savedEpisodes,
             savedAlbums = libraryRepository.savedAlbums.value,
-        )
+        ).withoutDuplicates()
         val (topResult, orderedCategories) = rankSearchResults(query, localResults)
         val likedSet = snap.likedTracks.map { it.id }.toSet()
         _uiState.update {
@@ -581,12 +652,13 @@ class SearchViewModel(
     }
 
     companion object {
+        private const val MAX_PAGES_WITHOUT_NEWS = 3
         private val NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{N}\\s]")
         private val MULTI_SPACE_REGEX = Regex("\\s+")
 
         fun factory(
             libraryRepository: LibraryRepository,
-            searchHistoryRepository: SearchHistoryRepository? = null,
+            searchHistoryRepository: SearchHistory? = null,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")

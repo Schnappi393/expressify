@@ -34,4 +34,14 @@
     <string name="widget_queue_header">NEXT IN QUEUE</string>
     <string name="widget_tap_to_play">Tap to play</string>
     <string name="widget_start_playback">Start playback</string>
+    <string name="widget_playlists_name">Expressify • Favorite playlists (4x2)</string>
+    <string name="widget_playlists_desc">Your pinned playlists with their covers. Tap one to play it.</string>
+    <string name="widget_playlists_sample_1">Morning</string>
+    <string name="widget_playlists_sample_2">Road trip</string>
+    <string name="widget_playlists_sample_3">Focus</string>
+    <string name="widget_playlists_sample_4">Workout</string>
+    <string name="widget_playlists_sample_5">Party</string>
+    <string name="widget_playlists_sample_6">Chill</string>
+    <string name="widget_playlists_sample_7">Cooking</string>
+    <string name="widget_playlists_sample_8">90s</string>
 </resources>

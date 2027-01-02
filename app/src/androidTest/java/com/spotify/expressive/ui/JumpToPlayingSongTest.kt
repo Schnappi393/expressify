@@ -1,6 +1,7 @@
 package com.spotify.expressive.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -8,9 +9,12 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.spotify.expressive.demo.DemoApp
 import com.spotify.expressive.ui.i18n.currentAppStrings
+import com.spotify.expressive.ui.i18n.playlistActionTexts
 import com.spotify.expressive.ui.i18n.playlistCareTexts
 import com.spotify.expressive.ui.i18n.playlistTexts
 import kotlinx.coroutines.runBlocking
@@ -94,7 +98,39 @@ class JumpToPlayingSongTest {
     @Test
     fun tabletShowsTheButtonToo() {
         val app = DemoApp(compose).openWhilePlaying(index = 100, isTablet = true)
+        app.restingButton()
         app.tapDescription(down)
         app.waitUntilGone()
+    }
+
+    /** Gleich über dem Mini-Player, ohne ihn zu verdecken. */
+    private fun DemoApp.restingButton(): DpRect {
+        val title = compose.onAllNodes(hasText(player.playerState.value.title)).onFirst().getUnclippedBoundsInRoot()
+        val button = waitForDescription(down).getUnclippedBoundsInRoot()
+        assertTrue("Knopf bis ${button.bottom}, Player-Titel ab ${title.top}", title.top - button.bottom in 4.dp..40.dp)
+        return button
+    }
+
+    /** Einer Meldung macht der Knopf Platz und kommt danach zurück. */
+    @Test
+    fun buttonSitsAboveThePlayerAndMakesRoomForMessages() {
+        val app = DemoApp(compose).openWhilePlaying(index = 100)
+        fun button() = app.waitForDescription(down).getUnclippedBoundsInRoot()
+        val resting = app.restingButton()
+
+        // Eine Zeile mitten im Bild, die weder Kopfleiste noch Mini-Player verdeckt
+        app.scrollToIndex(4)
+        val song = app.data.tracksOf("playlist0").drop(5).first { app.count(it.name) == 1 }
+        app.waitForText(song.name).performTouchInput { longClick() }
+        app.waitForText(currentAppStrings.playlistActionTexts.selectedCount(1))
+        val target = app.data.playlists[1].name
+        app.tapLastText("Playlist")
+        app.tapLastText(target)
+        val message = currentAppStrings.playlistTexts.addedTo(1, target)
+        app.waitForText(message)
+        app.waitFor("Knopf über der Meldung") { button().bottom < app.waitForText(message).getUnclippedBoundsInRoot().top }
+        app.advance(8_000L)
+        app.waitFor("Meldung weg") { !app.isShown(message) }
+        app.waitFor("Knopf wieder unten") { button() == resting }
     }
 }

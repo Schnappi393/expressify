@@ -177,6 +177,7 @@ fun LibraryScreen(
     onPlayAlbum: (Album) -> Unit = {},
     folderPlayback: FolderPlaybackUiState = FolderPlaybackUiState(),
     onPlayFolder: (folder: LibraryFolder, playlists: List<Playlist>, shuffle: Boolean) -> Unit = { _, _, _ -> },
+    onAddToHomeScreen: ((Playlist) -> Unit)? = null,
     selectedDetailId: String? = null,
     gridColumns: Int = 2,
     modifier: Modifier = Modifier,
@@ -1048,6 +1049,7 @@ fun LibraryScreen(
             onOpen = { onOpenPlaylist(playlist) },
             onTogglePin = { onTogglePinPlaylist(playlist.id) },
             onMoveToFolder = { folderAssignPlaylist = playlist },
+            onAddToHomeScreen = onAddToHomeScreen?.let { add -> { add(playlist) } },
             onDismiss = { actionPlaylist = null },
         )
     }

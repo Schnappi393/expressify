@@ -22,19 +22,27 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.platform.app.InstrumentationRegistry
 import com.spotify.expressive.SpotifyApplication
 import com.spotify.expressive.data.audio.SleepTimerManager
+import com.spotify.expressive.data.blocklist.BlockedSongGuard
+import com.spotify.expressive.data.blocklist.LocalBlocklistRepository
+import com.spotify.expressive.data.playback.PlaybackRuleRunner
 import com.spotify.expressive.data.repository.BackgroundPlaylistOrderSaver
 import com.spotify.expressive.data.repository.CachedPlaylistIndexRepository
 import com.spotify.expressive.data.repository.LocalPlaylistVersionRepository
+import com.spotify.expressive.data.settings.PlaybackRuleStore
 import com.spotify.expressive.di.AppContainer
 import com.spotify.expressive.di.PendingAppLaunchAction
 import com.spotify.expressive.domain.link.ShortLinkResolver
 import com.spotify.expressive.domain.link.SpotifyLink
 import com.spotify.expressive.domain.link.SpotifyLinkType
+import com.spotify.expressive.system.LoginReminder
+import com.spotify.expressive.domain.playback.PlaybackRuleEngine
+import com.spotify.expressive.domain.playback.PlaybackTruth
 import com.spotify.expressive.ui.MainScaffold
 import com.spotify.expressive.ui.components.computeAdaptiveLayout
 import com.spotify.expressive.ui.i18n.currentAppStrings
@@ -73,8 +81,50 @@ class DemoApp(
     val orderSaver = BackgroundPlaylistOrderSaver(library, container.appScope) { playlistId ->
         container.settingsRepository.setPlaylistSortOption(playlistId, PlaylistSortOption.DEFAULT.name)
     }
+    val blocklist = LocalBlocklistRepository(
+        store = PreferenceDataStoreFactory.create(scope = container.appScope) {
+            context.cacheDir.listFiles { file -> file.name.startsWith("demo_blocklist") }?.forEach { it.delete() }
+            File(context.cacheDir, "demo_blocklist_${SystemClock.elapsedRealtimeNanos()}.preferences_pb")
+        },
+        scope = container.appScope,
+    )
+    val blockedSongs = BlockedSongGuard(
+        playerState = player.playerState,
+        blocklist = blocklist.blocklist,
+        skipNext = player::skipNext,
+        skipPrevious = player::skipPrevious,
+        pause = player::pause,
+        loadArtists = { songId -> library.trackDetail(songId).getOrNull()?.second },
+        scope = container.appScope,
+    )
     private val sleepTimer = SleepTimerManager(context, player, container.appScope)
+
+    /** Wiedergabe-Regeln mit eigenem, leerem Speicher. */
+    val rules = PlaybackRuleRunner(
+        scope = container.appScope,
+        controller = player,
+        truth = object : PlaybackTruth {
+            override val isAwaitingSpotify = false
+            override val isSwitchingDevice = false
+            override fun refreshPlayerState() = Unit
+        },
+        store = PlaybackRuleStore(
+            PreferenceDataStoreFactory.create(scope = container.appScope) {
+                File(context.cacheDir, "demo_rules_${System.nanoTime()}.preferences_pb")
+            },
+            container.appScope,
+        ),
+        engine = PlaybackRuleEngine(),
+        stopsAtSongEnd = MutableStateFlow(false),
+        onNeeded = {},
+        now = SystemClock::elapsedRealtime,
+        log = {},
+    )
     private val launchAction = MutableStateFlow<PendingAppLaunchAction?>(null)
+
+    /** Vor [start] zu setzen: Erinnerung vor dem Ende des Logins und was „Jetzt erneuern“ auslöst. */
+    var loginReminder: LoginReminder? = null
+    var onReAuthenticate: () -> Unit = {}
 
     /** Kurzlinks wie `https://spotify.link/album-album2` führen zu den Beispieldaten, `…/nirgends` zu nichts. */
     private val shortLinks = ShortLinkResolver { url ->
@@ -105,7 +155,8 @@ class DemoApp(
 
     @Composable
     private fun Scaffold() {
-        val playerViewModel: PlayerViewModel = viewModel(factory = PlayerViewModel.factory(player, library, sleepTimer))
+        val playerViewModel: PlayerViewModel =
+            viewModel(factory = PlayerViewModel.factory(player, library, sleepTimer, blockedSongs, rules))
         MainScaffold(
             playerViewModel = playerViewModel,
             libraryRepository = library,
@@ -119,6 +170,11 @@ class DemoApp(
             pendingLaunchActionFlow = launchAction,
             onConsumeLaunchAction = { launchAction.value.also { launchAction.value = null } },
             shortLinkResolver = shortLinks,
+            loginReminder = loginReminder,
+            onReAuthenticate = onReAuthenticate,
+            blocklistRepository = blocklist,
+            blockedSongGuard = blockedSongs,
+            playbackRules = rules,
         )
     }
 

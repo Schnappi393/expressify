@@ -133,6 +133,7 @@ class SpotifyWidgetActionReceiver : BroadcastReceiver() {
                         ACTION_PLAY_URI -> {
                             val uri = intent.getStringExtra(EXTRA_TRACK_URI).orEmpty()
                             if (uri.isNotBlank()) {
+                                container.blockedSongGuard.onSongChosen(uri)
                                 container.playbackController.playUri(uri)
                             }
                         }

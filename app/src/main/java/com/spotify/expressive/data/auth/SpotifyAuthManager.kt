@@ -21,8 +21,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -63,6 +66,14 @@ class SpotifyAuthManager(
             }
         }
         .stateIn(appScope, SharingStarted.Eagerly, AuthState.Loading)
+
+    init {
+        // Endet der Login, während die App im Hintergrund läuft, soll die Login-Seite das auch nach einem Neustart erklären
+        appScope.launch {
+            val saved = tokenManager.tokens.filterIsInstance<TokenManager.TokenSnapshot.Loaded>().first()
+            if (saved.isSessionExpired) _authError.compareAndSet(null, AuthError.SessionExpired)
+        }
+    }
 
     fun buildAuthorizeUri(
         clientId: String,
@@ -174,7 +185,10 @@ class SpotifyAuthManager(
                 )
             }
             tokenManager.saveClientId(pending.clientId)
-            tokenManager.save(body.accessToken, body.refreshToken, body.expiresIn)
+            // Läuft gerade noch ein Erneuern des alten Logins, dürfte dessen Antwort den neuen sonst überschreiben oder löschen
+            refreshMutex.withLock {
+                tokenManager.save(body.accessToken, body.refreshToken, body.expiresIn, loggedInAt = System.currentTimeMillis())
+            }
             tokenManager.clearPendingAuthorization()
             _authError.value = null
             DiagnosticsLogger.logInfo(
@@ -248,7 +262,7 @@ class SpotifyAuthManager(
         } else {
             Log.w(TAG, "Token-Refresh abgelehnt (${response.code()}) – Abmeldung")
             if (response.code() == 400 || response.code() == 401) {
-                tokenManager.clear()
+                tokenManager.clear(isSessionExpired = true)
                 _authError.value = AuthError.SessionExpired
             }
             null

@@ -313,6 +313,8 @@ class BackupFormatTest {
         assertEquals("a\t$NOW", setting("playlist_last_played", quoted("a\t$NOW\nb\t${NOW * 2}")))
         assertEquals("fehlt", setting("local_podcast_progress", quoted("ep\tspotify:episode:ep\tName\t\t\t\tx\t1\t1")))
         assertEquals("x@5", setting("merged_recent_playlist_plays", quoted("x@5\ny")))
+        assertEquals("a\t5000\t0", setting("song_ranges", quoted("a\t5000\t0\nb\t9000\t8000\nc\t1")))
+        assertEquals("s\t1.5\t0", setting("podcast_rules", quoted("s\t1.5\t0\nt\t99\t0")))
     }
 
     @Test

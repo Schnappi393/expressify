@@ -223,7 +223,7 @@ class SettingsRepository(
 ) {
     private val dataStore = context.applicationContext.settingsDataStore
 
-    /** Nur für `data/backup`. Jeder Schlüssel unten im `companion object` steht auch in `BackupCatalog.settings`. */
+    /** Nur für `data/backup` und die Sperrliste. Jeder Schlüssel unten im `companion object` steht auch in `BackupCatalog.settings`. */
     internal val backupStore: DataStore<Preferences> get() = dataStore
 
     private val storedSettings: Flow<AppSettings> = dataStore.data
@@ -574,6 +574,11 @@ class SettingsRepository(
     val pinnedPlaylistIds: StateFlow<List<String>> = dataStore.data
         .map { prefs -> decodeIdList(prefs[KEY_PINNED_PLAYLIST_IDS]) }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Wie [pinnedPlaylistIds], aber ohne die leere Liste, solange die Einstellungen noch nicht gelesen sind. */
+    val savedPinnedPlaylistIds: Flow<List<String>> = dataStore.data
+        .map { prefs -> decodeIdList(prefs[KEY_PINNED_PLAYLIST_IDS]) }
+        .distinctUntilChanged()
 
     fun togglePinnedPlaylist(playlistId: String) {
         val clean = playlistId.trim()

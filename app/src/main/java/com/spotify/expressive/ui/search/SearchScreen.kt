@@ -9,6 +9,7 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -55,11 +58,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +84,7 @@ import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastEpisode
 import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.domain.search.YearRange
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.ErrorBanner
 import com.spotify.expressive.ui.components.TrackListSkeleton
@@ -97,6 +104,7 @@ import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.browseTexts
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.releaseDateText
+import com.spotify.expressive.ui.i18n.searchTexts
 
 private val QUICK_SEARCH_VIBES = listOf(
     "Synthwave",
@@ -142,10 +150,15 @@ fun SearchScreen(
     onRefresh: () -> Unit = {},
     onSelectFilter: (SearchFilterCategory) -> Unit = {},
     onToggleLibraryOnly: () -> Unit = {},
+    onSelectYears: (YearRange?) -> Unit = {},
+    onSelectGenre: (String?) -> Unit = {},
+    onLoadMore: () -> Unit = {},
+    onRetryLoadMore: () -> Unit = {},
     onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val texts = LocalAppStrings.current.browseTexts
+    val searchTexts = LocalAppStrings.current.searchTexts
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val settings = LocalAppSettings.current
@@ -259,8 +272,17 @@ fun SearchScreen(
 
             Spacer(Modifier.height(8.dp))
 
+            val chipsScroll = rememberScrollState()
+            LaunchedEffect(uiState.filters) {
+                if (!uiState.filters.isActive) return@LaunchedEffect
+                // Erst mit dem nächsten Bild steht fest, wie breit der neue Filter ist; dann ganz ins Bild holen
+                withFrameNanos { }
+                chipsScroll.animateScrollTo(chipsScroll.maxValue)
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(chipsScroll),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -282,6 +304,22 @@ fun SearchScreen(
                     },
                     shape = RoundedCornerShape(50),
                 )
+                // In der eigenen Bibliothek gelten die Filter nicht
+                if (!uiState.libraryOnlyMode) {
+                    SearchFilterButtons(filters = uiState.filters, onSetYears = onSelectYears, onSetGenre = onSelectGenre)
+                }
+            }
+            if (uiState.filters.isActive) {
+                Text(
+                    text = when {
+                        uiState.libraryOnlyMode -> searchTexts.hintLibrary
+                        uiState.filters.genre != null -> searchTexts.hintGenre
+                        else -> searchTexts.hintYear
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
 
@@ -296,7 +334,7 @@ fun SearchScreen(
                 )
             }
 
-            uiState.query.isBlank() -> {
+            !uiState.hasSearch -> {
                 LazyColumn(
                     contentPadding = PaddingValues(
                         start = 20.dp,
@@ -462,15 +500,25 @@ fun SearchScreen(
                         ErrorBanner(message = uiState.errorMessage, onRetry = onRefresh)
                     } else {
                         Text(
-                            text = texts.noResults.fill("query" to uiState.query),
+                            text = when {
+                                !uiState.activeFilters.isActive -> texts.noResults.fill("query" to uiState.query)
+                                uiState.query.isBlank() -> searchTexts.noResultsWithFilters
+                                else -> searchTexts.noResultsForWithFilters.fill("query" to uiState.query.trim())
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
             }
 
             else -> {
+                // Jede Art beginnt oben, auch wenn „Alle anzeigen“ weiter unten angetippt wurde
+                val listState = key(activeFilter) { rememberLazyListState() }
+                if (uiState.canLoadMore) LoadMoreOnScroll(listState = listState, onLoadMore = onLoadMore)
+                val tabsState = rememberLazyListState()
+                LaunchedEffect(activeFilter) { tabsState.showTab(uiState.availableCategories.indexOf(activeFilter)) }
                 ExpressivePullToRefreshBox(
                     isRefreshing = uiState.isRefreshing,
                     onRefresh = onRefresh,
@@ -478,6 +526,7 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         top = 6.dp,
@@ -487,11 +536,12 @@ fun SearchScreen(
                 ) {
                     item(key = "search_filter_tabs") {
                         LazyRow(
+                            state = tabsState,
                             contentPadding = PaddingValues(horizontal = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(
-                                items = SearchFilterCategory.entries,
+                                items = uiState.availableCategories,
                                 key = { it.name },
                                 contentType = { "filter_chip" },
                             ) { tab ->
@@ -565,8 +615,12 @@ fun SearchScreen(
                     val showEpisodes = (activeFilter == SearchFilterCategory.ALL || activeFilter == SearchFilterCategory.EPISODES) &&
                         uiState.results.episodes.isNotEmpty()
 
+                    // In „Alle“ führt jeder Abschnitt zu seinem Reiter; nur dort lädt die Liste weiter
+                    fun showAll(category: SearchFilterCategory): (() -> Unit)? =
+                        { onSelectFilter(category) }.takeIf { activeFilter == SearchFilterCategory.ALL }
+
                     val anyVisibleSection = showArtists || showTracks || showAlbums || showPlaylists || showShows || showEpisodes
-                    if (!anyVisibleSection && activeFilter != SearchFilterCategory.ALL) {
+                    if (!anyVisibleSection && activeFilter != SearchFilterCategory.ALL && !uiState.canLoadMore) {
                         item(key = "empty_category_hint") {
                             Box(
                                 modifier = Modifier
@@ -588,24 +642,12 @@ fun SearchScreen(
                     uiState.orderedCategories.forEach { category ->
                         when (category) {
                             SearchSectionCategory.ARTISTS -> if (showArtists) {
-                                item(key = "artists_header") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 20.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = strings.artists,
-                                            style = MaterialTheme.typography.titleLargeEmphasized,
-                                        )
-                                        Text(
-                                            text = strings.profilesCount(uiState.results.artists.size),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
+                                item(key = "artists_header", contentType = "header") {
+                                    SearchSectionHeader(
+                                        title = strings.artists,
+                                        detail = strings.profilesCount(uiState.results.artists.size),
+                                        onShowAll = showAll(SearchFilterCategory.ARTISTS),
+                                    )
                                 }
 
                                 if (activeFilter == SearchFilterCategory.ARTISTS) {
@@ -645,11 +687,7 @@ fun SearchScreen(
 
                             SearchSectionCategory.TRACKS -> if (showTracks) {
                                 item(key = "tracks_header", contentType = "header") {
-                                    Text(
-                                        text = strings.songs,
-                                        style = MaterialTheme.typography.titleLargeEmphasized,
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                                    )
+                                    SearchSectionHeader(title = strings.songs, onShowAll = showAll(SearchFilterCategory.TRACKS))
                                 }
                                 items(
                                     items = uiState.results.tracks,
@@ -670,27 +708,42 @@ fun SearchScreen(
 
                             SearchSectionCategory.ALBUMS -> if (showAlbums) {
                                 item(key = "albums_header", contentType = "header") {
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(
-                                        text = strings.albumsTapToPlay,
-                                        style = MaterialTheme.typography.titleLargeEmphasized,
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                    SearchSectionHeader(
+                                        title = strings.albumsTapToPlay,
+                                        onShowAll = showAll(SearchFilterCategory.ALBUMS),
+                                        modifier = Modifier.padding(top = 10.dp),
                                     )
                                 }
-                                item(key = "albums_carousel", contentType = "albums_carousel") {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 20.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        items(
-                                            items = uiState.results.albums,
-                                            key = { it.id },
-                                            contentType = { "album_card" },
-                                        ) { album ->
-                                            SearchAlbumCard(
-                                                album = album,
-                                                onPlay = { onPlayAlbum(album) },
-                                            )
+                                if (activeFilter == SearchFilterCategory.ALBUMS) {
+                                    items(
+                                        items = uiState.results.albums,
+                                        key = { "album_row_${it.id}" },
+                                        contentType = { "collection_row" },
+                                    ) { album ->
+                                        SearchCollectionRow(
+                                            imageUrl = album.imageUrl,
+                                            title = album.name,
+                                            subtitle = listOfNotNull(album.artistLine.takeIf { it.isNotBlank() }, album.releaseYear).joinToString(" • "),
+                                            onClick = { onPlayAlbum(album) },
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                } else {
+                                    item(key = "albums_carousel", contentType = "albums_carousel") {
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = 20.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        ) {
+                                            items(
+                                                items = uiState.results.albums,
+                                                key = { it.id },
+                                                contentType = { "album_card" },
+                                            ) { album ->
+                                                SearchAlbumCard(
+                                                    album = album,
+                                                    onPlay = { onPlayAlbum(album) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -698,28 +751,44 @@ fun SearchScreen(
 
                             SearchSectionCategory.PLAYLISTS -> if (showPlaylists) {
                                 item(key = "playlists_header", contentType = "header") {
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(
-                                        text = strings.playlists,
-                                        style = MaterialTheme.typography.titleLargeEmphasized,
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                    SearchSectionHeader(
+                                        title = strings.playlists,
+                                        onShowAll = showAll(SearchFilterCategory.PLAYLISTS),
+                                        modifier = Modifier.padding(top = 10.dp),
                                     )
                                 }
-                                item(key = "playlists_carousel", contentType = "playlists_carousel") {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 20.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        items(
-                                            items = uiState.results.playlists,
-                                            key = { it.id },
-                                            contentType = { "playlist_card" },
-                                        ) { playlist ->
-                                            SearchPlaylistCard(
-                                                playlist = playlist,
-                                                onPlay = { onPlayPlaylist(playlist) },
-                                                onOpen = { onOpenPlaylist(playlist) },
-                                            )
+                                if (activeFilter == SearchFilterCategory.PLAYLISTS) {
+                                    items(
+                                        items = uiState.results.playlists,
+                                        key = { "playlist_row_${it.id}" },
+                                        contentType = { "collection_row" },
+                                    ) { playlist ->
+                                        SearchCollectionRow(
+                                            imageUrl = playlist.imageUrl,
+                                            title = playlist.name,
+                                            subtitle = texts.songCount(playlist.trackCount),
+                                            onClick = { onOpenPlaylist(playlist) },
+                                            onPlay = { onPlayPlaylist(playlist) },
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                } else {
+                                    item(key = "playlists_carousel", contentType = "playlists_carousel") {
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = 20.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        ) {
+                                            items(
+                                                items = uiState.results.playlists,
+                                                key = { it.id },
+                                                contentType = { "playlist_card" },
+                                            ) { playlist ->
+                                                SearchPlaylistCard(
+                                                    playlist = playlist,
+                                                    onPlay = { onPlayPlaylist(playlist) },
+                                                    onOpen = { onOpenPlaylist(playlist) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -727,27 +796,42 @@ fun SearchScreen(
 
                             SearchSectionCategory.SHOWS -> if (showShows) {
                                 item(key = "shows_header", contentType = "header") {
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(
-                                        text = strings.podcastsAndShows,
-                                        style = MaterialTheme.typography.titleLargeEmphasized,
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                    SearchSectionHeader(
+                                        title = strings.podcastsAndShows,
+                                        onShowAll = showAll(SearchFilterCategory.SHOWS),
+                                        modifier = Modifier.padding(top = 10.dp),
                                     )
                                 }
-                                item(key = "shows_carousel", contentType = "shows_carousel") {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 20.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        itemsIndexed(
-                                            items = uiState.results.shows,
-                                            key = { index, show -> if (show.id.isNotBlank()) "search_show_${show.id}_$index" else "search_show_$index" },
-                                            contentType = { _, _ -> "show_card" },
-                                        ) { _, show ->
-                                            SearchShowCard(
-                                                show = show,
-                                                onClick = { onOpenPodcastShow(show) },
-                                            )
+                                if (activeFilter == SearchFilterCategory.SHOWS) {
+                                    items(
+                                        items = uiState.results.shows,
+                                        key = { "show_row_${it.id}" },
+                                        contentType = { "collection_row" },
+                                    ) { show ->
+                                        SearchCollectionRow(
+                                            imageUrl = show.imageUrl,
+                                            title = show.name,
+                                            subtitle = show.publisher.ifBlank { texts.podcast },
+                                            onClick = { onOpenPodcastShow(show) },
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                } else {
+                                    item(key = "shows_carousel", contentType = "shows_carousel") {
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = 20.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        ) {
+                                            itemsIndexed(
+                                                items = uiState.results.shows,
+                                                key = { index, show -> if (show.id.isNotBlank()) "search_show_${show.id}_$index" else "search_show_$index" },
+                                                contentType = { _, _ -> "show_card" },
+                                            ) { _, show ->
+                                                SearchShowCard(
+                                                    show = show,
+                                                    onClick = { onOpenPodcastShow(show) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -755,11 +839,10 @@ fun SearchScreen(
 
                             SearchSectionCategory.EPISODES -> if (showEpisodes) {
                                 item(key = "episodes_header", contentType = "header") {
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(
-                                        text = strings.episodes,
-                                        style = MaterialTheme.typography.titleLargeEmphasized,
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                    SearchSectionHeader(
+                                        title = strings.episodes,
+                                        onShowAll = showAll(SearchFilterCategory.EPISODES),
+                                        modifier = Modifier.padding(top = 10.dp),
                                     )
                                 }
                                 itemsIndexed(
@@ -777,6 +860,17 @@ fun SearchScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    if (uiState.canLoadMore) {
+                        item(key = "load_more", contentType = "load_more") {
+                            LoadMoreFooter(
+                                state = uiState.loadMore[activeFilter.kind],
+                                onLoadMore = onLoadMore,
+                                onRetry = onRetryLoadMore,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
                         }
                     }
                 }

@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.spotify.expressive.data.mixes.SmartMix
 import com.spotify.expressive.data.settings.HomeSectionType
+import com.spotify.expressive.domain.login.LoginReminderState
 import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.PodcastEpisode
@@ -153,6 +154,7 @@ fun HomeScreen(
     isPlaying: Boolean,
     bottomContentPadding: Dp,
     onPlayTrack: (Track, List<Track>) -> Unit,
+    onShuffleRecent: (List<Track>) -> Unit = { songs -> onPlayTrack(songs.random(), songs.shuffled()) },
     onToggleLike: (Track) -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
     onPlayPlaylist: (Playlist) -> Unit,
@@ -183,6 +185,9 @@ fun HomeScreen(
     onMoveSection: (Int, Int) -> Unit = { _, _ -> },
     onResetSectionOrder: () -> Unit = {},
     onOpenAlbum: (Album) -> Unit = {},
+    loginReminder: LoginReminderState = LoginReminderState(),
+    onRenewLogin: () -> Unit = {},
+    onDismissLoginReminder: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val texts = LocalAppStrings.current.browseTexts
@@ -259,6 +264,17 @@ fun HomeScreen(
                 onLogout = onLogout,
                 onCheckForUpdates = onCheckForUpdates,
             )
+        }
+
+        if (loginReminder.isCardShown) {
+            item(key = "login_reminder", contentType = "login_reminder") {
+                LoginReminderCard(
+                    state = loginReminder,
+                    onRenew = onRenewLogin,
+                    onDismiss = onDismissLoginReminder,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
         }
 
         // Filter-Chips: Alle, Musik, Podcasts + "Ansicht"-Chip für frei sortierbare Bereiche
@@ -411,10 +427,7 @@ fun HomeScreen(
                                     isPlaying = isPlaying,
                                     likedTrackIds = uiState.likedTrackIds,
                                     onPlayTrack = { track -> onPlayTrack(track, uiState.recentlyPlayed) },
-                                    onShuffleAll = {
-                                        val first = uiState.recentlyPlayed.random()
-                                        onPlayTrack(first, uiState.recentlyPlayed.shuffled())
-                                    },
+                                    onShuffleAll = { onShuffleRecent(uiState.recentlyPlayed) },
                                     onToggleLike = onToggleLike,
                                     onAddToQueue = onAddToQueue,
                                     onAddToPlaylist = onAddToPlaylist,

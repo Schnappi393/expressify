@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.SpotifyAppRemote
+import com.spotify.expressive.domain.playback.PlaybackTruth
 import com.spotify.expressive.domain.repository.HasUserMessage
 import com.spotify.expressive.data.SpotifyConfig
 import com.spotify.expressive.data.api.SpotifyApiService
@@ -97,7 +98,7 @@ class SpotifyRemoteManager(
     private val settingsFlow: StateFlow<AppSettings>,
     private val scope: CoroutineScope,
     private val clientIdProvider: () -> String,
-) : PlaybackController {
+) : PlaybackController, PlaybackTruth {
 
     private val appContext = context.applicationContext
 
@@ -801,6 +802,12 @@ class SpotifyRemoteManager(
     /** App Remote, sofern verbunden und die Wiedergabe nicht auf einem externen Gerät läuft. */
     private fun localRemoteOrNull(): SpotifyAppRemote? =
         if (isExternalDeviceActive.value) null else appRemote?.takeIf { it.isConnected }
+
+    override val isAwaitingSpotify: Boolean get() = optimisticGate.target != null
+
+    override val isSwitchingDevice: Boolean get() = deviceSwitch.isHolding(SystemClock.elapsedRealtime())
+
+    override fun refreshPlayerState() = requestTruthSync()
 
     /** Holt den tatsächlichen Zustand, nachdem eine Vorwegnahme verworfen wurde oder unbestätigt blieb. */
     private fun requestTruthSync() {

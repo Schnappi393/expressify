@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget mit Lieblings-Playlists, in den Farben des Systems. Dunkel: values-night. -->
+<resources>
+    <color name="widget_playlists_start">@android:color/system_neutral1_50</color>
+    <color name="widget_playlists_end">@android:color/system_accent2_100</color>
+    <color name="widget_playlists_outline">@android:color/system_accent1_200</color>
+    <color name="widget_playlists_text">@android:color/system_neutral1_900</color>
+    <color name="widget_playlists_cover">@android:color/system_accent2_200</color>
+    <color name="widget_playlists_symbol">@android:color/system_accent2_700</color>
+    <color name="widget_playlists_ripple">#40808080</color>
+
+    <!-- Beispiel in der Widget-Auswahl, aufgebaut wie widget_playlists_row und widget_playlists_tile -->
+    <style name="WidgetPlaylistsPreviewRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:baselineAligned">false</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+    <style name="WidgetPlaylistsPreviewTile">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">4dp</item>
+    </style>
+    <style name="WidgetPlaylistsPreviewCover">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/widget_playlists_cover</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:src">@drawable/ic_widget_playlist</item>
+    </style>
+    <style name="WidgetPlaylistsPreviewName">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:textColor">@color/widget_playlists_text</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+</resources>

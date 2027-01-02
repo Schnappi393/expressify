@@ -5,6 +5,8 @@ import com.spotify.expressive.data.settings.LibraryFolder
 import com.spotify.expressive.domain.model.Page
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.ui.i18n.blocklistTexts
+import com.spotify.expressive.ui.i18n.currentAppStrings
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +53,10 @@ class FolderPlaybackViewModelTest {
         var nowMs = 10_000L
     }
 
-    private fun test(block: suspend Setup.() -> Unit) = runBlocking {
+    private fun test(
+        withoutBlocked: (List<Track>) -> List<Track> = { it },
+        block: suspend Setup.() -> Unit,
+    ) = runBlocking {
         val starts = MutableStateFlow(0)
         val scope = CoroutineScope(coroutineContext + Job())
         lateinit var setup: Setup
@@ -66,6 +71,7 @@ class FolderPlaybackViewModelTest {
             },
             nowMs = { setup.nowMs },
             scope = scope,
+            withoutBlocked = withoutBlocked,
         )
         setup = Setup(viewModel, starts)
         try {
@@ -95,6 +101,27 @@ class FolderPlaybackViewModelTest {
 
         viewModel.messageShown()
         assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun blockedSongsAreLeftOutAndNotCounted() = test(withoutBlocked = { songs -> songs.filter { it.id != "1" } }) {
+        viewModel.toggle(folder, playlists, shuffle = false)
+        settle()
+        answers.single().complete(songs)
+        settle()
+        assertEquals(listOf(listOf(track("2"))), started)
+        val message = viewModel.uiState.value.message.orEmpty()
+        assertTrue(message, "1" in message && "2" !in message)
+    }
+
+    @Test
+    fun aCompletelyBlockedFolderSaysSoInsteadOfStarting() = test(withoutBlocked = { emptyList() }) {
+        viewModel.toggle(folder, playlists, shuffle = false)
+        settle()
+        answers.single().complete(songs)
+        settle()
+        assertTrue(started.isEmpty())
+        assertEquals(currentAppStrings.blocklistTexts.allBlocked, viewModel.uiState.value.message)
     }
 
     @Test

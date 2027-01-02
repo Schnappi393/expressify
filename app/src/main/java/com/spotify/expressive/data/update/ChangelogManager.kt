@@ -35,8 +35,8 @@ data class ChangelogFeatureItem(
 @Immutable
 data class ChangelogUiState(
     val shouldShowWhatsNew: Boolean = false,
-    val currentVersionName: String = "1.12.0",
-    val currentVersionCode: Long = 31L,
+    val currentVersionName: String = "1.13.0",
+    val currentVersionCode: Long = 32L,
     val lastSeenVersionName: String? = null,
     val isLoadingGitHubNotes: Boolean = false,
     val githubReleaseTitle: String? = null,
@@ -177,43 +177,43 @@ class ChangelogManager(
                 val s = com.spotify.expressive.ui.i18n.currentAppStrings
                 return listOf(
                     ChangelogFeatureItem(
-                        iconKey = "library_upgrade",
+                        iconKey = "repeat",
                         badge = s.whatsNewF1Badge,
                         title = s.whatsNewF1Title,
                         description = s.whatsNewF1Desc,
                     ),
                     ChangelogFeatureItem(
-                        iconKey = "playlist_library",
+                        iconKey = "podcast_speed",
                         badge = s.whatsNewF2Badge,
                         title = s.whatsNewF2Title,
                         description = s.whatsNewF2Desc,
                     ),
                     ChangelogFeatureItem(
-                        iconKey = "playlist_manage",
+                        iconKey = "blocklist",
                         badge = s.whatsNewF3Badge,
                         title = s.whatsNewF3Title,
                         description = s.whatsNewF3Desc,
                     ),
                     ChangelogFeatureItem(
-                        iconKey = "dynamic_search",
+                        iconKey = "home_icon",
                         badge = s.whatsNewF4Badge,
                         title = s.whatsNewF4Title,
                         description = s.whatsNewF4Desc,
                     ),
                     ChangelogFeatureItem(
-                        iconKey = "history",
+                        iconKey = "widgets",
                         badge = s.whatsNewF5Badge,
                         title = s.whatsNewF5Title,
                         description = s.whatsNewF5Desc,
                     ),
                     ChangelogFeatureItem(
-                        iconKey = "import_export",
+                        iconKey = "dynamic_search",
                         badge = s.whatsNewF6Badge,
                         title = s.whatsNewF6Title,
                         description = s.whatsNewF6Desc,
                     ),
                     ChangelogFeatureItem(
-                        iconKey = "design_studio",
+                        iconKey = "login",
                         badge = s.whatsNewF7Badge,
                         title = s.whatsNewF7Title,
                         description = s.whatsNewF7Desc,

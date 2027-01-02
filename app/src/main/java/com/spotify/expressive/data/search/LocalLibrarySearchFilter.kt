@@ -7,16 +7,18 @@ import com.spotify.expressive.domain.model.PodcastEpisode
 import com.spotify.expressive.domain.model.PodcastShow
 import com.spotify.expressive.domain.model.SearchResults
 import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.domain.search.SearchKind
 import java.util.Locale
 
-enum class SearchFilterCategory {
-    ALL,
-    TRACKS,
-    ARTISTS,
-    ALBUMS,
-    PLAYLISTS,
-    SHOWS,
-    EPISODES,
+/** Reiter über den Treffern; [kind] ist die gezeigte Art, nur „Alle“ hat keine. */
+enum class SearchFilterCategory(val kind: SearchKind?) {
+    ALL(null),
+    TRACKS(SearchKind.TRACKS),
+    ARTISTS(SearchKind.ARTISTS),
+    ALBUMS(SearchKind.ALBUMS),
+    PLAYLISTS(SearchKind.PLAYLISTS),
+    SHOWS(SearchKind.SHOWS),
+    EPISODES(SearchKind.EPISODES),
 }
 
 /**

@@ -12,6 +12,8 @@ import androidx.lifecycle.viewModelScope
 import com.spotify.expressive.data.SpotifyConfig
 import com.spotify.expressive.data.audio.SleepTimerManager
 import com.spotify.expressive.data.audio.SleepTimerState
+import com.spotify.expressive.data.blocklist.BlockedSongGuard
+import com.spotify.expressive.data.blocklist.PlayableTracks
 import com.spotify.expressive.data.lyrics.LrcLibRepository
 import com.spotify.expressive.data.lyrics.LyricsUiState
 import com.spotify.expressive.diagnostics.DiagnosticsLogger
@@ -19,13 +21,17 @@ import com.spotify.expressive.diagnostics.LogCategory
 import com.spotify.expressive.domain.model.ConnectDeviceList
 import com.spotify.expressive.domain.model.DeviceSwitchTarget
 import com.spotify.expressive.domain.model.PlaybackDevice
+import com.spotify.expressive.domain.model.PlaybackEngine
 import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.model.PodcastEpisode
 import com.spotify.expressive.domain.model.QueueState
 import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.domain.playback.PlaybackRules
+import com.spotify.expressive.domain.playback.restartPositionMs
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaybackAlert
 import com.spotify.expressive.domain.repository.PlaybackController
+import com.spotify.expressive.ui.i18n.blocklistTexts
 import com.spotify.expressive.ui.i18n.currentAppStrings
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playerTexts
@@ -56,6 +62,8 @@ class PlayerViewModel(
     private val libraryRepository: LibraryRepository,
     private val sleepTimerManager: SleepTimerManager? = null,
     private val lrcLibRepository: LrcLibRepository = LrcLibRepository(),
+    private val blockedSongs: BlockedSongGuard? = null,
+    private val playbackRules: PlaybackRules? = null,
 ) : ViewModel() {
 
     val playerState: StateFlow<PlayerUiState> = playbackController.playerState
@@ -482,6 +490,7 @@ class PlayerViewModel(
     }
 
     fun skipNext() {
+        blockedSongs?.onSkipPressed(isBack = false)
         val currentUri = playerState.value.trackUri
         lastSkipNextRealtimeMs = SystemClock.elapsedRealtime()
 
@@ -544,12 +553,31 @@ class PlayerViewModel(
     }
 
     fun skipPrevious() {
-        if (_livePositionMs.value >= RESTART_INSTEAD_OF_PREVIOUS_MS) {
+        val livePositionMs = _livePositionMs.value
+        val restartMs = restartPositionMs(livePositionMs, playbackRules?.ownStartMs() ?: 0L, RESTART_INSTEAD_OF_PREVIOUS_MS)
+        if (restartMs != null) {
             // Ausdrücklich an den Anfang spulen: „Zurück“ der Web API ginge hier zum vorherigen Song
-            _livePositionMs.value = 0L
-            launchSkipCommand { playbackController.seekTo(0L) }
+            _livePositionMs.value = restartMs
+            playbackRules?.onUserSeek(restartMs)
+            launchSkipCommand { playbackController.seekTo(restartMs) }
             return
         }
+        blockedSongs?.onSkipPressed(isBack = true)
+        if (livePositionMs >= RESTART_INSTEAD_OF_PREVIOUS_MS && playerState.value.engine == PlaybackEngine.APP_REMOTE) {
+            // Kurz nach einem eigenen Start: Die Spotify-App hält das für mitten im Song und spränge nur an den Anfang
+            playbackRules?.onUserSeek(0L)
+            launchSkipCommand {
+                playbackController.seekTo(0L)
+                showPreviousTrack()
+                playbackController.skipPrevious()
+            }
+            return
+        }
+        showPreviousTrack()
+        launchSkipCommand { playbackController.skipPrevious() }
+    }
+
+    private fun showPreviousTrack() {
         val currentUri = playerState.value.trackUri
         val optimisticPrevTrack: Track? = previousTrackHistory.lastOrNull()?.first?.let { trackCatalog[it] }
             ?: run {
@@ -563,7 +591,6 @@ class PlayerViewModel(
             playbackController.applyOptimisticTrack(optimisticPrevTrack)
             _livePositionMs.value = 0L
         }
-        launchSkipCommand { playbackController.skipPrevious() }
     }
 
     fun seekToFraction(fraction: Float) {
@@ -575,6 +602,7 @@ class PlayerViewModel(
 
     fun seekToMs(targetMs: Long) {
         val safeTarget = targetMs.coerceAtLeast(0L)
+        playbackRules?.onUserSeek(safeTarget)
         _livePositionMs.value = safeTarget
         viewModelScope.launch {
             runPlaybackCatching { playbackController.seekTo(safeTarget) }
@@ -618,6 +646,7 @@ class PlayerViewModel(
     }
 
     fun seekForward15s() {
+        playbackRules?.onUserSeek(_livePositionMs.value + 15_000L)
         viewModelScope.launch {
             runPlaybackCatching { playbackController.seekToRelative(15000L) }
                 .onFailure { emitError(it) }
@@ -625,6 +654,7 @@ class PlayerViewModel(
     }
 
     fun seekBack15s() {
+        playbackRules?.onUserSeek((_livePositionMs.value - 15_000L).coerceAtLeast(0L))
         viewModelScope.launch {
             runPlaybackCatching { playbackController.seekToRelative(-15000L) }
                 .onFailure { emitError(it) }
@@ -632,6 +662,7 @@ class PlayerViewModel(
     }
 
     fun setPlaybackSpeed(speed: Float) {
+        playbackRules?.onSpeedChosen(speed)
         viewModelScope.launch {
             runPlaybackCatching { playbackController.setPlaybackSpeed(speed) }
                 .onFailure { emitError(it) }
@@ -882,6 +913,7 @@ class PlayerViewModel(
     }
 
     fun playTrack(track: Track) {
+        blockedSongs?.onSongChosen(track.uri, track)
         trackCatalog[track.uri] = track
         beginNewPlaybackSession(
             newContextUri = null,
@@ -895,17 +927,43 @@ class PlayerViewModel(
         launchPlayCommand { playbackController.playUri(track.uri) }
     }
 
-    fun playTracks(tracks: List<Track>, startIndex: Int, shuffle: Boolean = false) {
-        if (tracks.isEmpty()) return
-        val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
-        val ordered = if (shuffle && tracks.size > 1) {
-            val first = tracks[safeIndex]
-            val rest = tracks.filterIndexed { idx, _ -> idx != safeIndex }.shuffled()
+    /** Die Songs ohne die gesperrten, für Listen, die Expressify selbst zusammenstellt. */
+    fun withoutBlocked(tracks: List<Track>): List<Track> =
+        blockedSongs?.playable(tracks, startIndex = 0, isStartChosen = false)?.tracks ?: tracks
+
+    /**
+     * Spielt eine selbst zusammengestellte Liste ohne die gesperrten Songs.
+     *
+     * @param isStartChosen Der Nutzer hat genau den Song an [startIndex] angetippt; er läuft dann auch, wenn er gesperrt ist.
+     * @return `false`, wenn nichts startet, weil die Liste leer oder alles darin gesperrt ist.
+     */
+    fun playTracks(
+        tracks: List<Track>,
+        startIndex: Int,
+        shuffle: Boolean = false,
+        isStartChosen: Boolean = !shuffle,
+    ): Boolean {
+        if (tracks.isEmpty()) return false
+        val playable = blockedSongs?.playable(tracks, startIndex, isStartChosen) ?: PlayableTracks(tracks, startIndex)
+        val songs = playable.tracks
+        if (songs.isEmpty()) {
+            _snackbarMessages.tryEmit(PlaybackAlert(currentAppStrings.blocklistTexts.allBlocked))
+            return false
+        }
+        val safeIndex = playable.startIndex.coerceIn(0, songs.lastIndex)
+        if (isStartChosen) {
+            blockedSongs?.onSongChosen(songs[safeIndex].uri, songs[safeIndex])
+        } else {
+            blockedSongs?.onListStarted()
+        }
+        val ordered = if (shuffle && songs.size > 1) {
+            val first = songs[safeIndex]
+            val rest = songs.filterIndexed { idx, _ -> idx != safeIndex }.shuffled()
             listOf(first) + rest
         } else {
-            tracks
+            songs
         }
-        val targetStartIndex = if (shuffle && tracks.size > 1) 0 else safeIndex
+        val targetStartIndex = if (shuffle && songs.size > 1) 0 else safeIndex
         beginNewPlaybackSession(
             newContextUri = null,
             tracks = ordered,
@@ -917,6 +975,7 @@ class PlayerViewModel(
         _livePositionMs.value = 0L
 
         launchPlayCommand { playbackController.playTracks(ordered.map { it.uri }, targetStartIndex) }
+        return true
     }
 
     fun playContext(
@@ -933,6 +992,11 @@ class PlayerViewModel(
                 ?: 0
         } else {
             -1
+        }
+        if (trackUri != null) {
+            blockedSongs?.onSongChosen(trackUri, tracks.firstOrNull { it.uri == trackUri })
+        } else {
+            blockedSongs?.onListStarted()
         }
         beginNewPlaybackSession(
             newContextUri = contextUri,
@@ -1351,6 +1415,7 @@ class PlayerViewModel(
                 explicit = false,
             )
         trackCatalog[uri] = resolvedTrack
+        blockedSongs?.onQueued(resolvedTrack)
 
         // Sofort vor die kommenden Playlist-Songs schieben (wie bei Spotify)
         userQueuedTracks.value = userQueuedTracks.value + resolvedTrack
@@ -1373,6 +1438,7 @@ class PlayerViewModel(
     }
 
     fun playQueueTrack(track: Track, index: Int) {
+        blockedSongs?.onSongChosen(track.uri, track)
         _playbackStarts.value++
         val currentQueue = _queueState.value.queue
         val userQueued = userQueuedTracks.value
@@ -1399,7 +1465,10 @@ class PlayerViewModel(
             }
         }
 
-        val remaining = currentQueue.drop(index)
+        // Was der Nutzer selbst eingereiht hat, bleibt auch gesperrt drin
+        val remaining = currentQueue.drop(index).filterIndexed { offset, song ->
+            offset == 0 || index + offset < userQueued.size || blockedSongs?.blocks(song) != true
+        }
         val remainingUris = remaining.map { it.uri }.ifEmpty { listOf(track.uri) }
         userQueuedTracks.value = if (index < userQueued.size) userQueued.drop(index + 1) else emptyList()
         if (remaining.isNotEmpty()) {
@@ -1451,10 +1520,17 @@ class PlayerViewModel(
             playbackController: PlaybackController,
             libraryRepository: LibraryRepository,
             sleepTimerManager: SleepTimerManager? = null,
+            blockedSongs: BlockedSongGuard? = null,
+            playbackRules: PlaybackRules? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                PlayerViewModel(playbackController, libraryRepository, sleepTimerManager) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = PlayerViewModel(
+                playbackController,
+                libraryRepository,
+                sleepTimerManager,
+                blockedSongs = blockedSongs,
+                playbackRules = playbackRules,
+            ) as T
         }
     }
 }

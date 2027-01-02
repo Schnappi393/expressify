@@ -36,10 +36,12 @@ import com.spotify.expressive.di.PendingAppLaunchAction
 import com.spotify.expressive.diagnostics.DiagnosticsLogger
 import com.spotify.expressive.diagnostics.LogCategory
 import com.spotify.expressive.domain.repository.AuthState
+import com.spotify.expressive.system.ACTION_OPEN_PLAYLIST
 import com.spotify.expressive.system.NewReleaseMonitor
 import com.spotify.expressive.system.PodcastEpisodeMonitor
 import com.spotify.expressive.system.forwardedSharedTextIntent
 import com.spotify.expressive.system.isForwardedSharedText
+import com.spotify.expressive.system.playlistLaunch
 import com.spotify.expressive.system.sharedText
 import com.spotify.expressive.ui.MainScaffold
 import com.spotify.expressive.ui.diagnostics.CrashReportDialog
@@ -111,6 +113,8 @@ class MainActivity : ComponentActivity() {
                     playbackController = appContainer.playbackController,
                     libraryRepository = appContainer.libraryRepository,
                     sleepTimerManager = appContainer.sleepTimerManager,
+                    blockedSongs = appContainer.blockedSongGuard,
+                    playbackRules = appContainer.playbackRules,
                 ),
             )
             activePlayerViewModel = playerViewModel
@@ -214,9 +218,13 @@ class MainActivity : ComponentActivity() {
                                 podcastEpisodeMonitor = appContainer.podcastEpisodeMonitor,
                                 backupRepository = appContainer.backupRepository,
                                 newReleasesRepository = appContainer.newReleasesRepository,
+                                loginReminder = appContainer.loginReminder,
+                                blocklistRepository = appContainer.blocklistRepository,
+                                blockedSongGuard = appContainer.blockedSongGuard,
                                 pendingLaunchActionFlow = appContainer.pendingLaunchAction,
                                 onConsumeLaunchAction = appContainer::consumeLaunchAction,
                                 shortLinkResolver = appContainer.shortLinkResolver,
+                                playbackRules = appContainer.playbackRules,
                                 onPreviewThemeCover = { previewThemeCoverUrl = it },
                                 onOpenDiagnostics = { showDiagnosticsSheet = true },
                                 onReAuthenticate = {
@@ -289,6 +297,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        appContainer.loginReminder.refresh()
         if (appContainer.authRepository.authState.value == AuthState.LoggedIn) {
             appContainer.playbackController.onAppReturnedToForeground()
             activePlayerViewModel?.refreshDevices()
@@ -368,6 +377,10 @@ class MainActivity : ComponentActivity() {
             }
             ACTION_PLAY_LAST_PLAYLIST -> {
                 appContainer.enqueueLaunchAction(PendingAppLaunchAction.PlayLastPlaylist)
+                intent.action = null
+            }
+            ACTION_OPEN_PLAYLIST -> {
+                intent.playlistLaunch()?.let(appContainer::enqueueLaunchAction)
                 intent.action = null
             }
             PodcastEpisodeMonitor.ACTION_OPEN_EPISODE -> {

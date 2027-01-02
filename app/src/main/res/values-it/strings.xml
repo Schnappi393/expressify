@@ -34,4 +34,14 @@
     <string name="widget_queue_header">PROSSIMI IN CODA</string>
     <string name="widget_tap_to_play">Tocca per riprodurre</string>
     <string name="widget_start_playback">Avvia riproduzione</string>
+    <string name="widget_playlists_name">Expressify • Playlist preferite (4x2)</string>
+    <string name="widget_playlists_desc">Le tue playlist fissate con la loro copertina. Toccane una per riprodurla.</string>
+    <string name="widget_playlists_sample_1">Mattina</string>
+    <string name="widget_playlists_sample_2">In viaggio</string>
+    <string name="widget_playlists_sample_3">Studio</string>
+    <string name="widget_playlists_sample_4">Sport</string>
+    <string name="widget_playlists_sample_5">Festa</string>
+    <string name="widget_playlists_sample_6">Relax</string>
+    <string name="widget_playlists_sample_7">Cucina</string>
+    <string name="widget_playlists_sample_8">Anni 90</string>
 </resources>

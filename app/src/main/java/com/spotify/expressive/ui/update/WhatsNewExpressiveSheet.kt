@@ -28,11 +28,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AddHome
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SpeakerGroup
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Timer
@@ -336,6 +339,9 @@ private fun featureIcon(key: String): ImageVector = when (key) {
     "history" -> Icons.Rounded.History
     "import_export" -> Icons.Rounded.ImportExport
     "repeat" -> Icons.Rounded.Repeat
+    "podcast_speed" -> Icons.Rounded.Speed
+    "blocklist" -> Icons.Rounded.Block
+    "home_icon" -> Icons.Rounded.AddHome
     "smart_mixes" -> Icons.Rounded.AutoAwesome
     "library_upgrade" -> Icons.Rounded.Folder
     "share_card" -> Icons.Rounded.Share

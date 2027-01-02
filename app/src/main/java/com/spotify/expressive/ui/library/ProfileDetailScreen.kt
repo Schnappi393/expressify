@@ -76,9 +76,11 @@ import androidx.compose.ui.unit.dp
 import com.spotify.expressive.data.settings.LocalAppSettings
 import com.spotify.expressive.domain.model.Album
 import com.spotify.expressive.domain.model.FollowedProfile
+import com.spotify.expressive.domain.model.PlayerArtistRef
 import com.spotify.expressive.domain.model.Playlist
 import com.spotify.expressive.domain.model.ProfileType
 import com.spotify.expressive.domain.model.Track
+import com.spotify.expressive.ui.blocklist.ArtistBlockMenu
 import com.spotify.expressive.ui.components.ArtworkImage
 import com.spotify.expressive.ui.components.TrackListSkeleton
 import com.spotify.expressive.ui.components.ExpressivePlayShuffleSplitButton
@@ -122,6 +124,7 @@ fun ProfileDetailScreen(
     onPlayAll: (shuffle: Boolean) -> Unit,
     onPlayTrackAtIndex: (Track, Int) -> Unit,
     onPlayCustomTracks: (List<Track>, Int) -> Unit = { _, _ -> },
+    onPlayLikedTracks: (List<Track>) -> Unit = { onPlayCustomTracks(it, 0) },
     onToggleLike: (Track) -> Unit,
     onToggleFollow: () -> Unit = {},
     onOpenPlaylist: (Playlist) -> Unit,
@@ -292,7 +295,7 @@ fun ProfileDetailScreen(
                     likedCount = uiState.likedArtistTracks.size,
                     isExpanded = showLikedTracksExpanded,
                     onToggleExpand = { showLikedTracksExpanded = !showLikedTracksExpanded },
-                    onPlayLiked = { onPlayCustomTracks(uiState.likedArtistTracks, 0) },
+                    onPlayLiked = { onPlayLikedTracks(uiState.likedArtistTracks) },
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
@@ -725,30 +728,39 @@ private fun ProfileHeaderSection(
             }
 
             if (uiState.profileType == ProfileType.ARTIST) {
-                Button(
-                    onClick = onToggleFollow,
-                    colors = if (uiState.isFollowing) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    } else {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    },
-                    shape = RoundedCornerShape(50),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(
-                        imageVector = if (uiState.isFollowing) Icons.Filled.Check else Icons.Filled.PersonAdd,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = strings.followLabel(uiState.isFollowing),
-                        style = MaterialTheme.typography.labelLargeEmphasized,
+                    Button(
+                        onClick = onToggleFollow,
+                        colors = if (uiState.isFollowing) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        },
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.isFollowing) Icons.Filled.Check else Icons.Filled.PersonAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = strings.followLabel(uiState.isFollowing),
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                        )
+                    }
+                    ArtistBlockMenu(
+                        artist = PlayerArtistRef(id = uiState.profileId, name = uiState.name),
+                        imageUrl = uiState.imageUrl,
                     )
                 }
             }

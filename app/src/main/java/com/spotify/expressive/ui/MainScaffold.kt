@@ -50,6 +50,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,7 +81,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.spotify.expressive.system.PlaylistShortcutTarget
+import com.spotify.expressive.data.blocklist.BlockedSongGuard
+import com.spotify.expressive.domain.model.Blocklist
+import com.spotify.expressive.domain.repository.BlocklistRepository
+import com.spotify.expressive.ui.blocklist.BlocklistHost
+import com.spotify.expressive.ui.blocklist.LocalBlocklist
+import com.spotify.expressive.ui.blocklist.LocalBlocklistActions
+import com.spotify.expressive.ui.blocklist.rememberBlocklistViewModel
+import com.spotify.expressive.domain.playback.PlaybackRules
 import com.spotify.expressive.ui.components.ConfirmDialog
+import com.spotify.expressive.ui.components.MessageSpace
 import com.spotify.expressive.ui.i18n.errorReason
 import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.currentAppStrings
@@ -88,6 +99,7 @@ import com.spotify.expressive.ui.i18n.featureTexts
 import com.spotify.expressive.ui.i18n.fill
 import com.spotify.expressive.ui.i18n.playerTexts
 import com.spotify.expressive.ui.i18n.settingsTexts
+import com.spotify.expressive.ui.player.PlaybackRulesViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,6 +120,8 @@ import com.spotify.expressive.data.update.ChangelogManager
 import com.spotify.expressive.data.update.UpdateManager
 import com.spotify.expressive.data.update.UpdateState
 import com.spotify.expressive.di.PendingAppLaunchAction
+import com.spotify.expressive.domain.login.LoginReminderState
+import com.spotify.expressive.system.LoginReminder
 import com.spotify.expressive.domain.link.ShortLinkResolver
 import com.spotify.expressive.domain.model.PlayerArtistRef
 import com.spotify.expressive.domain.model.ProfileType
@@ -184,6 +198,7 @@ import com.spotify.expressive.ui.settings.MusicAlarmSheet
 import com.spotify.expressive.ui.settings.SettingsCategory
 import com.spotify.expressive.ui.settings.SettingsCategoryScreen
 import com.spotify.expressive.ui.settings.SettingsScreen
+import com.spotify.expressive.ui.shortcut.rememberPlaylistShortcutOpener
 import com.spotify.expressive.ui.song.SongDestination
 import com.spotify.expressive.ui.song.SongNavigationHost
 import com.spotify.expressive.ui.song.SongNavigationUiState
@@ -227,14 +242,19 @@ fun MainScaffold(
     podcastEpisodeMonitor: PodcastEpisodeMonitor? = null,
     backupRepository: BackupRepository? = null,
     newReleasesRepository: NewReleasesRepository? = null,
+    loginReminder: LoginReminder? = null,
+    blocklistRepository: BlocklistRepository? = null,
+    blockedSongGuard: BlockedSongGuard? = null,
     pendingLaunchActionFlow: StateFlow<PendingAppLaunchAction?>? = null,
     onConsumeLaunchAction: () -> PendingAppLaunchAction? = { null },
     shortLinkResolver: ShortLinkResolver? = null,
+    playbackRules: PlaybackRules? = null,
     onPreviewThemeCover: (String?) -> Unit = {},
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val loginState = loginReminder?.state?.collectAsStateWithLifecycle()?.value ?: LoginReminderState()
 
     val playerState by playerViewModel.playerState.collectAsStateWithLifecycle()
     val isCurrentTrackLiked by playerViewModel.isCurrentTrackLiked.collectAsStateWithLifecycle()
@@ -353,6 +373,8 @@ fun MainScaffold(
     val saveQueueViewModel: SaveQueueViewModel = viewModel(factory = SaveQueueViewModel.factory(libraryRepository))
     val saveQueue by saveQueueViewModel.uiState.collectAsStateWithLifecycle()
     val playlistImportViewModel = rememberPlaylistImportViewModel(libraryRepository)
+    val blocklistViewModel = rememberBlocklistViewModel(blocklistRepository, libraryRepository, blockedSongGuard)
+    val blocklistUi = blocklistViewModel?.uiState?.collectAsStateWithLifecycle()?.value
 
     /** Nichts darf eine geöffnete Seite verdecken. Ein geteilter Link kann jederzeit kommen, also auch über jedem Sheet. */
     val closeEverythingAbovePages: () -> Unit = {
@@ -368,6 +390,7 @@ fun MainScaffold(
         songPlaylistsViewModel?.dismiss()
         sharedLinkViewModel.dismiss()
         saveQueueViewModel.dismiss()
+        blocklistViewModel?.dismiss()
     }
 
     // App-Shortcuts & Podcast-Benachrichtigungs-Deep-Links ausführen
@@ -386,8 +409,8 @@ fun MainScaffold(
             PendingAppLaunchAction.ShuffleLikedSongs -> playFromShortcut {
                 val liked = libraryRepository.likedTracks(offset = 0, limit = 50).getOrNull()?.items.orEmpty()
                 if (liked.isNotEmpty()) {
-                    playerViewModel.playTracks(liked, startIndex = liked.indices.random(), shuffle = true)
-                    snackbarHostState.showSnackbar(currentAppStrings.playerTexts.shufflingLiked)
+                    val isStarted = playerViewModel.playTracks(liked, startIndex = liked.indices.random(), shuffle = true)
+                    if (isStarted) snackbarHostState.showSnackbar(currentAppStrings.playerTexts.shufflingLiked)
                 } else {
                     navController.navigate(
                         PlaylistDetailRoute(
@@ -409,6 +432,25 @@ fun MainScaffold(
                 }
                 if (playlist != null) {
                     snackbarHostState.showSnackbar(currentAppStrings.playerTexts.playingName.fill("name" to playlist.name))
+                }
+            }
+            is PendingAppLaunchAction.OpenPlaylist -> {
+                closeEverythingAbovePages()
+                if (!navController.isShowing<PlaylistDetailRoute> { it.playlistId == action.playlistId }) {
+                    val known = libraryRepository.knownPlaylists.value?.firstOrNull { it.id == action.playlistId }
+                    navController.navigate(
+                        PlaylistDetailRoute(
+                            playlistId = action.playlistId,
+                            initialName = known?.name.orEmpty(),
+                            initialCoverUrl = known?.imageUrl,
+                        ),
+                    )
+                }
+                if (action.play) {
+                    playFromShortcut {
+                        settingsRepository.recordPlaylistPlayed(action.playlistId)
+                        playerViewModel.playContext(contextUri = "spotify:playlist:${action.playlistId}")
+                    }
                 }
             }
             is PendingAppLaunchAction.OpenPodcastEpisode -> {
@@ -436,6 +478,15 @@ fun MainScaffold(
                     )
                 }
             }
+        }
+    }
+
+    val rulesViewModel: PlaybackRulesViewModel? = playbackRules?.let { viewModel(factory = PlaybackRulesViewModel.factory(it)) }
+    val rulesState = rulesViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(rulesViewModel) {
+        rulesViewModel?.messages?.collectLatest { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -479,11 +530,12 @@ fun MainScaffold(
     val isOnSubRoute = currentDestination != null && !currentDestination.isTopLevelTabRoute()
 
     val songPlaylists = songPlaylistsViewModel?.uiState?.collectAsStateWithLifecycle()?.value
-    val songMenuHandler = remember(songNavigationViewModel, songPlaylistsViewModel) {
+    val songMenuHandler = remember(songNavigationViewModel, songPlaylistsViewModel, blocklistViewModel) {
         SongMenuHandler(
             onOpenArtist = songNavigationViewModel::openArtist,
             onOpenAlbum = songNavigationViewModel::openAlbum,
             onFindInPlaylists = songPlaylistsViewModel?.let { it::show },
+            onToggleBlocked = blocklistViewModel?.let { it::toggleSong },
         )
     }
 
@@ -497,6 +549,7 @@ fun MainScaffold(
         trackForCredits != null ||
         songNavigation != SongNavigationUiState.Idle ||
         songPlaylists?.track != null ||
+        blocklistUi?.isSheetOpen == true ||
         sharedLink != SharedLinkUiState.Idle ||
         updateState !is UpdateState.Idle
 
@@ -669,6 +722,8 @@ fun MainScaffold(
         if (playerState.hasTrack) 150.dp else 72.dp
     }
     var selectionBarHeight by remember { mutableStateOf(0.dp) }
+    val messageSpace = remember { MessageSpace() }
+    SideEffect { messageSpace.bottom = snackbarBottomPadding }
 
     val playEpisodeAndRecord: (com.spotify.expressive.domain.model.PodcastEpisode) -> Unit = { episode ->
         settingsRepository.recordPodcastProgress(
@@ -702,6 +757,8 @@ fun MainScaffold(
             { track -> trackForCredits = track }
         } else null,
         LocalSongMenuHandler provides songMenuHandler,
+        LocalBlocklist provides (blocklistUi?.blocklist ?: Blocklist.EMPTY),
+        LocalBlocklistActions provides blocklistViewModel?.actions,
     ) {
     Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
@@ -926,6 +983,9 @@ fun MainScaffold(
                             val startIndex = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
                             playerViewModel.playTracks(queue, startIndex)
                         },
+                        onShuffleRecent = { songs ->
+                            playerViewModel.playTracks(songs, startIndex = songs.indices.random(), shuffle = true)
+                        },
                         onToggleLike = homeViewModel::toggleLike,
                         onOpenPlaylist = { playlist ->
                             navController.navigate(
@@ -954,6 +1014,9 @@ fun MainScaffold(
                         onRefresh = { homeViewModel.refresh(isUserRefresh = true) },
                         onOpenDiagnostics = onOpenDiagnostics,
                         onLogout = { showLogoutConfirm = true },
+                        loginReminder = loginState,
+                        onRenewLogin = onReAuthenticate,
+                        onDismissLoginReminder = { loginReminder?.dismiss() },
                         onAddToPlaylist = { trackToAddToPlaylist = it },
                         onPlayEpisode = playOrToggleEpisode,
                         onOpenShow = { show ->
@@ -979,7 +1042,7 @@ fun MainScaffold(
                         onPlaySmartMix = { mix, shuffle ->
                             if (mix.tracks.isNotEmpty()) {
                                 val startIdx = if (shuffle) mix.tracks.indices.random() else 0
-                                playerViewModel.playTracks(mix.tracks, startIndex = startIdx, shuffle = shuffle)
+                                playerViewModel.playTracks(mix.tracks, startIndex = startIdx, shuffle = shuffle, isStartChosen = false)
                             }
                         },
                         onPlaySmartMixTrack = { mix, _, index ->
@@ -1103,6 +1166,10 @@ fun MainScaffold(
                         onToggleSaveEpisode = searchViewModel::toggleSaveEpisode,
                         onSelectFilter = searchViewModel::setFilter,
                         onToggleLibraryOnly = searchViewModel::toggleLibraryOnlyMode,
+                        onSelectYears = searchViewModel::setYears,
+                        onSelectGenre = searchViewModel::setGenre,
+                        onLoadMore = searchViewModel::loadMore,
+                        onRetryLoadMore = searchViewModel::retryLoadMore,
                         onShowMessage = { msg ->
                             scope.launch { snackbarHostState.showSnackbar(msg) }
                         },
@@ -1119,6 +1186,10 @@ fun MainScaffold(
                     )
                     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
                     val folderPlayback by folderPlaybackViewModel.uiState.collectAsStateWithLifecycle()
+                    val openShortcutSheet = rememberPlaylistShortcutOpener(
+                        key = "library",
+                        onMessage = { message -> scope.launch { snackbarHostState.showSnackbar(message) } },
+                    )
                     var tabletPlaylistId by rememberSaveable { mutableStateOf(PlaylistDetailRoute.LIKED_SONGS_ID) }
                     var tabletPlaylistName by rememberSaveable { mutableStateOf(currentAppStrings.likedSongs) }
                     var tabletPlaylistCover by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1145,7 +1216,7 @@ fun MainScaffold(
                             },
                             onPlayLikedSongs = { tracks, shuffle ->
                                 val startIdx = if (shuffle && tracks.isNotEmpty()) tracks.indices.random() else 0
-                                playerViewModel.playTracks(tracks, startIndex = startIdx, shuffle = shuffle)
+                                playerViewModel.playTracks(tracks, startIndex = startIdx, shuffle = shuffle, isStartChosen = false)
                             },
                             onOpenPlaylist = { playlist ->
                                 if (adaptiveLayout.useTwoPaneDetail) {
@@ -1227,6 +1298,9 @@ fun MainScaffold(
                             onClearCreatePlaylistError = libraryViewModel::clearCreatePlaylistError,
                             onReAuthenticate = onReAuthenticate,
                             onImportPlaylist = { navController.navigate(PlaylistImportRoute) { launchSingleTop = true } },
+                            onAddToHomeScreen = openShortcutSheet?.let { open ->
+                                { playlist -> open(PlaylistShortcutTarget(playlist.id, playlist.name, playlist.imageUrl)) }
+                            },
                             onToggleViewMode = libraryViewModel::toggleViewMode,
                             onSearchQueryChange = libraryViewModel::setSearchQuery,
                             onTogglePinPlaylist = libraryViewModel::togglePinPlaylist,
@@ -1273,6 +1347,7 @@ fun MainScaffold(
                                     playerState = playerState,
                                     bottomContentPadding = bottomOverlayClearance,
                                     onSelectionBarHeightChange = { selectionBarHeight = it },
+                                    messageSpace = messageSpace,
                                     context = context,
                                     scope = scope,
                                     snackbarHostState = snackbarHostState,
@@ -1314,7 +1389,12 @@ fun MainScaffold(
                         onPlayAll = { shuffle ->
                             if (profileState.topTracks.isNotEmpty()) {
                                 val startIdx = if (shuffle) profileState.topTracks.indices.random() else 0
-                                playerViewModel.playTracks(profileState.topTracks, startIndex = startIdx, shuffle = shuffle)
+                                playerViewModel.playTracks(
+                                    tracks = profileState.topTracks,
+                                    startIndex = startIdx,
+                                    shuffle = shuffle,
+                                    isStartChosen = false,
+                                )
                             } else if (profileState.playlists.isNotEmpty()) {
                                 playerViewModel.playContext(
                                     contextUri = profileState.playlists.first().uri,
@@ -1329,6 +1409,9 @@ fun MainScaffold(
                         },
                         onPlayCustomTracks = { tracks, index ->
                             playerViewModel.playTracks(tracks, startIndex = index, shuffle = false)
+                        },
+                        onPlayLikedTracks = { tracks ->
+                            playerViewModel.playTracks(tracks, startIndex = 0, isStartChosen = false)
                         },
                         onToggleLike = profileViewModel::toggleLike,
                         onOpenPlaylist = { playlist ->
@@ -1417,7 +1500,7 @@ fun MainScaffold(
                                 )
                             } else if (tracks.isNotEmpty()) {
                                 val startIdx = if (shuffle) tracks.indices.random() else 0
-                                playerViewModel.playTracks(tracks, startIndex = startIdx, shuffle = shuffle)
+                                playerViewModel.playTracks(tracks, startIndex = startIdx, shuffle = shuffle, isStartChosen = false)
                             }
                         },
                         onPlayTrackAtIndex = { track, index ->
@@ -1489,6 +1572,8 @@ fun MainScaffold(
                             onAuthorizeRemote = handleAuthorizeAppRemote,
                             onOpenDiagnostics = onOpenDiagnostics,
                             onLogout = { showLogoutConfirm = true },
+                            loginState = loginState,
+                            onRenewLogin = onReAuthenticate,
                             onCheckForUpdates = { updateManager?.checkForUpdates(silent = false) },
                             onOpenEqualizer = { showEqualizerSheet = true },
                             onOpenWhatsNew = { changelogManager?.openWhatsNewManually() },
@@ -1568,6 +1653,8 @@ fun MainScaffold(
                         onAuthorizeRemote = handleAuthorizeAppRemote,
                         onOpenDiagnostics = onOpenDiagnostics,
                         onLogout = { showLogoutConfirm = true },
+                        loginState = loginState,
+                        onRenewLogin = onReAuthenticate,
                         onCheckForUpdates = { updateManager?.checkForUpdates(silent = false) },
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenWhatsNew = { changelogManager?.openWhatsNewManually() },
@@ -1638,7 +1725,7 @@ fun MainScaffold(
                             playerViewModel.playTracks(tracks, startIndex = idx, shuffle = false)
                         },
                         onPlayAllTopTracks = { tracks ->
-                            playerViewModel.playTracks(tracks, startIndex = 0, shuffle = false)
+                            playerViewModel.playTracks(tracks, startIndex = 0, shuffle = false, isStartChosen = false)
                         },
                         onOpenArtist = { artist ->
                             navController.navigate(
@@ -1682,6 +1769,7 @@ fun MainScaffold(
                         playerState = playerState,
                         bottomContentPadding = bottomOverlayClearance,
                         onSelectionBarHeightChange = { selectionBarHeight = it },
+                        messageSpace = messageSpace,
                         context = context,
                         scope = scope,
                         snackbarHostState = snackbarHostState,
@@ -1723,6 +1811,8 @@ fun MainScaffold(
                                 snackbarHostState.showSnackbar(msg)
                             }
                         },
+                        showRule = rulesState?.shows?.get(route.showId),
+                        onSaveShowRule = rulesViewModel?.let { rules -> { rule -> rules.saveShow(route.showId, rule) } },
                     )
                 }
 
@@ -1925,6 +2015,8 @@ fun MainScaffold(
         key(nowPlayingOpenCount) {
             NowPlayingScreen(
             playerState = playerState,
+            rulesState = rulesState,
+            rulesActions = rulesViewModel,
             livePositionMsFlow = playerViewModel.livePositionMs,
             isLiked = isCurrentTrackLiked,
             isRemoteConnected = isRemoteConnected,
@@ -2176,6 +2268,10 @@ fun MainScaffold(
         )
     }
 
+    if (blocklistViewModel != null && blocklistUi != null) {
+        BlocklistHost(blocklistViewModel, blocklistUi, snackbarHostState)
+    }
+
     playlistOrderSaver?.let { PlaylistOrderResultHost(it, snackbarHostState) }
 
     ExpressiveSnackbarHost(
@@ -2189,6 +2285,7 @@ fun MainScaffold(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding(),
+        onHeightChange = { messageSpace.heightPx = it },
     )
     }
     }

@@ -275,6 +275,19 @@
                 android:resource="@xml/widget_expanded_queue_info" />
         </receiver>
 
+        <!-- 5. Favorite Playlists Widget (4x2) -->
+        <receiver
+            android:name=".widget.PlaylistWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_playlists_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_playlists_info" />
+        </receiver>
+
         <!-- Android Quick Settings Tile (Play/Pause & Sleep Timer) -->
         <service
             android:name=".system.SpotifyQuickSettingsTileService"
@@ -310,6 +323,12 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Hintergrund-Job für die Erinnerung, bevor Spotify den Login beendet -->
+        <service
+            android:name=".system.LoginCheckJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Laufender Sleep-Timer mit Live-Anzeige; kein anderer Diensttyp passt, denn die Musik spielt die Spotify-App -->
         <service
             android:name=".system.SleepTimerService"
@@ -318,6 +337,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Sleep timer set by the user: shows the remaining time, fades out the media volume and pauses playback in another app when it ends" />
+        </service>
+
+        <!-- Hält die App während der Wiedergabe wach, solange Schleifen oder gemerkte Regeln gelten -->
+        <service
+            android:name=".system.PlaybackWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Playback rules set by the user: repeats a section of a song, applies saved start and end points and podcast settings while another app plays the music" />
         </service>
     </application>
 

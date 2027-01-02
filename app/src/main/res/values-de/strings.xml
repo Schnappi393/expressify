@@ -34,4 +34,14 @@
     <string name="widget_queue_header">ALS NÄCHSTES IN DER WARTESCHLANGE</string>
     <string name="widget_tap_to_play">Tippen zum Abspielen</string>
     <string name="widget_start_playback">Wiedergabe starten</string>
+    <string name="widget_playlists_name">Expressify • Lieblings-Playlists (4x2)</string>
+    <string name="widget_playlists_desc">Deine angehefteten Playlists mit Cover. Ein Tipp spielt sie ab.</string>
+    <string name="widget_playlists_sample_1">Morgens</string>
+    <string name="widget_playlists_sample_2">Roadtrip</string>
+    <string name="widget_playlists_sample_3">Fokus</string>
+    <string name="widget_playlists_sample_4">Sport</string>
+    <string name="widget_playlists_sample_5">Party</string>
+    <string name="widget_playlists_sample_6">Entspannt</string>
+    <string name="widget_playlists_sample_7">Kochen</string>
+    <string name="widget_playlists_sample_8">90er</string>
 </resources>

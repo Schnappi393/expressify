@@ -23,6 +23,11 @@ class TextCatalogTest {
         "CoverDesigner" to CoverDesignerStrings::forResolved,
         "Collection" to CollectionStrings::forResolved,
         "PlaylistCare" to PlaylistCareStrings::forResolved,
+        "HomeScreen" to HomeScreenStrings::forResolved,
+        "Search" to SearchStrings::forResolved,
+        "LoginReminder" to LoginReminderStrings::forResolved,
+        "Blocklist" to BlocklistStrings::forResolved,
+        "PlaybackRule" to PlaybackRuleStrings::forResolved,
     )
 
     private val placeholder = Regex("""\{\w+\}""")

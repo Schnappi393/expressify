@@ -50,6 +50,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
+import com.spotify.expressive.domain.playback.ShowRule
 import com.spotify.expressive.ui.components.ExpressiveDropdownMenu
 import com.spotify.expressive.ui.components.ExpressiveMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,6 +95,7 @@ import com.spotify.expressive.ui.i18n.LocalAppStrings
 import com.spotify.expressive.ui.i18n.browseTexts
 import com.spotify.expressive.ui.i18n.hoursAndMinutes
 import com.spotify.expressive.ui.i18n.releaseDateText
+import com.spotify.expressive.ui.player.ShowRuleSection
 import com.spotify.expressive.ui.theme.ExpressiveDynamicTheme
 import java.util.Locale
 
@@ -118,6 +120,8 @@ fun PodcastShowScreen(
     onRetry: () -> Unit,
     onSeekToMs: (Long) -> Unit,
     onShowMessage: (String) -> Unit = {},
+    showRule: ShowRule? = null,
+    onSaveShowRule: ((ShowRule?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -175,6 +179,18 @@ fun PodcastShowScreen(
                     },
                     onSortOptionChange = onSortOptionChange,
                 )
+            }
+
+            if (onSaveShowRule != null && uiState.show != null) {
+                item(key = "podcast_rule", contentType = "rule") {
+                    ShowRuleSection(
+                        rule = showRule,
+                        speedForNewRule = 1f,
+                        onSave = onSaveShowRule,
+                        showsSpeeds = true,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
             }
 
             // Loading / Error States

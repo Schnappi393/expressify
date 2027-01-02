@@ -75,6 +75,7 @@ internal object BackupCatalog {
         saved("visualizer_beat_bounce", flag),
         saved("visualizer_cover_glow", flag),
         // Wiedergabe, Gesten und Benachrichtigungen
+        saved("blocked_music", blockedMusic),
         saved("gapless_playback", flag),
         saved("seamless_overlap_sec", int(0..12)),
         saved("flip_to_pause_enabled", flag),
@@ -108,6 +109,10 @@ internal object BackupCatalog {
         // Podcasts
         saved(PODCAST_PROGRESS, podcastProgress),
         saved("dismissed_podcast_episodes", ids),
+        // Eigene Wiedergabe-Regeln
+        saved("song_ranges", songRanges),
+        saved("podcast_rules", podcastRules),
+        skipped("podcast_speed_memory", "Merkt sich nur, welches Tempo in der Spotify-App auf diesem Handy gerade eingestellt ist"),
     )
 
     /** Schlüssel aus `EqualizerManager`. */

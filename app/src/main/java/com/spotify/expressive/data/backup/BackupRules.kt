@@ -10,6 +10,9 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.spotify.expressive.data.audio.EqualizerManager
 import com.spotify.expressive.data.audio.EqualizerPreset
 import com.spotify.expressive.data.settings.LibraryFolder
+import com.spotify.expressive.domain.model.BlockedEntry
+import com.spotify.expressive.data.settings.showRuleOf
+import com.spotify.expressive.data.settings.songRangeOf
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -127,6 +130,12 @@ internal val podcastProgress = lines { line, nowMs ->
         fields[8].toLong() <= nowMs + DAY_MS
 }
 
+/** Eigener Start und Schluss je Song, Aufbau wie in `PlaybackRuleStore`. */
+internal val songRanges = lines { line, _ -> songRangeOf(line) != null }
+
+/** Tempo und Intro je Podcast, Aufbau wie in `PlaybackRuleStore`. */
+internal val podcastRules = lines { line, _ -> showRuleOf(line) != null }
+
 /** Als JSON gespeicherte Liste. Ein unveränderter Wert behält seinen ursprünglichen Text. */
 private inline fun <reified T> jsonList(crossinline clean: (List<T>) -> List<T>) = text { raw, _ ->
     runCatching { rulesJson.decodeFromString<List<T>>(raw) }.getOrNull()?.let { stored ->
@@ -142,6 +151,11 @@ private inline fun <reified T> jsonList(crossinline clean: (List<T>) -> List<T>)
 /** Ordner. Doppelte Kennungen würden die Liste in der Bibliothek abstürzen lassen. */
 internal val folders = jsonList<LibraryFolder> { folders ->
     folders.filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
+}
+
+/** Sperrliste. Auch hier dürfen Kennungen nicht doppelt sein. */
+internal val blockedMusic = jsonList<BlockedEntry> { entries ->
+    entries.filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.key }
 }
 
 /** Eigene Klangprofile, auf dieselben Grenzen gebracht wie im Equalizer. */

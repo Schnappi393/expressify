@@ -38,11 +38,12 @@ internal fun TrackDto.toDomain(addedAt: String? = null): Track? {
     val trackUri = uri ?: "spotify:track:$trackId"
     val rawYear = (album?.releaseDate ?: releaseDate)?.take(4)
     val validYear = rawYear?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+    val namedArtists = artists.filter { it.name.isNotBlank() }
     return Track(
         id = trackId,
         uri = trackUri,
         name = name,
-        artists = artists.map { it.name }.filter { it.isNotBlank() }.ifEmpty {
+        artists = namedArtists.map { it.name }.ifEmpty {
             listOfNotNull(show?.name?.takeIf { it.isNotBlank() })
         },
         albumName = album?.name?.ifBlank { null } ?: show?.name.orEmpty(),
@@ -53,6 +54,7 @@ internal fun TrackDto.toDomain(addedAt: String? = null): Track? {
         addedAt = addedAt,
         popularity = popularity,
         releaseYear = validYear,
+        artistIds = namedArtists.map { it.id ?: it.uri?.substringAfterLast(':').orEmpty() },
     )
 }
 

@@ -69,7 +69,7 @@ data class SupportStrings(
             errorBrowserMissing = "No browser found to open the Spotify login.",
             errorLoginExpired = "This login is no longer valid. Please try again.",
             errorNoConnection = "No connection to Spotify. Check your internet connection and try again.",
-            errorSessionExpired = "Your session has expired. Please log in again.",
+            errorSessionExpired = "Your Spotify login has expired because Spotify ends every login after 180 days at most. Please log in again.",
             errorRejected = "Spotify rejected the login ({detail}). Check your Client ID and Redirect URI.",
             errorUnknown = "Login failed. Please try again.",
             close = "Close",
@@ -95,8 +95,8 @@ data class SupportStrings(
             crashHint = "You can copy the full report (stack trace + latest API and App Remote logs) and paste it into a chat.",
             lastCrash = "LAST CRASH",
             whatsNewTitle = "New in Expressify v{version}",
-            whatsNewHeadline = "More from your playlists",
-            whatsNewSummary = "Play folders, find lost songs, design covers and more: here is everything that's new.",
+            whatsNewHeadline = "Listen your way",
+            whatsNewSummary = "Loop parts, block songs, find more and start playlists from your home screen: here is everything that's new.",
             whatsNewButton = "Got it",
         )
 
@@ -107,7 +107,7 @@ data class SupportStrings(
             errorBrowserMissing = "Kein Browser gefunden, um den Spotify-Login zu öffnen.",
             errorLoginExpired = "Diese Anmeldung ist nicht mehr gültig. Bitte versuche es erneut.",
             errorNoConnection = "Keine Verbindung zu Spotify. Prüfe deine Internetverbindung und versuche es erneut.",
-            errorSessionExpired = "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+            errorSessionExpired = "Dein Spotify-Login ist abgelaufen, denn Spotify beendet jeden Login nach spätestens 180 Tagen. Bitte melde dich neu an.",
             errorRejected = "Spotify hat die Anmeldung abgelehnt ({detail}). Prüfe Client-ID und Redirect URI.",
             errorUnknown = "Die Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.",
             close = "Schließen",
@@ -133,8 +133,8 @@ data class SupportStrings(
             crashHint = "Du kannst den kompletten Bericht (Stacktrace + letzte API- und App-Remote-Protokolle) kopieren und direkt im Chat einfügen.",
             lastCrash = "LETZTER ABSTURZ",
             whatsNewTitle = "Neu in Expressify v{version}",
-            whatsNewHeadline = "Mehr aus deinen Playlists",
-            whatsNewSummary = "Ordner abspielen, Songs wiederfinden, Cover gestalten und mehr: Das ist alles neu.",
+            whatsNewHeadline = "Hör, wie du willst",
+            whatsNewSummary = "Stellen wiederholen, Songs sperren, mehr finden und Playlists vom Startbildschirm starten: Das ist alles neu.",
             whatsNewButton = "Alles klar",
         )
 
@@ -145,7 +145,7 @@ data class SupportStrings(
             errorBrowserMissing = "No se encontró ningún navegador para abrir el inicio de sesión de Spotify.",
             errorLoginExpired = "Este inicio de sesión ya no es válido. Inténtalo de nuevo.",
             errorNoConnection = "Sin conexión con Spotify. Comprueba tu conexión a internet e inténtalo de nuevo.",
-            errorSessionExpired = "Tu sesión ha caducado. Inicia sesión de nuevo.",
+            errorSessionExpired = "Tu sesión de Spotify ha caducado, porque Spotify cierra cada sesión a los 180 días como máximo. Inicia sesión de nuevo.",
             errorRejected = "Spotify rechazó el inicio de sesión ({detail}). Comprueba el Client ID y la Redirect URI.",
             errorUnknown = "No se pudo iniciar sesión. Inténtalo de nuevo.",
             close = "Cerrar",
@@ -171,8 +171,8 @@ data class SupportStrings(
             crashHint = "Puedes copiar el informe completo (stack trace y últimos registros de la API y App Remote) y pegarlo en un chat.",
             lastCrash = "ÚLTIMO FALLO",
             whatsNewTitle = "Novedades de Expressify v{version}",
-            whatsNewHeadline = "Más de tus playlists",
-            whatsNewSummary = "Reproduce carpetas, recupera canciones, diseña portadas y más: esto es todo lo nuevo.",
+            whatsNewHeadline = "Escucha a tu manera",
+            whatsNewSummary = "Repite fragmentos, bloquea canciones, encuentra más e inicia playlists desde la pantalla de inicio: esto es todo lo nuevo.",
             whatsNewButton = "Entendido",
         )
 
@@ -183,7 +183,7 @@ data class SupportStrings(
             errorBrowserMissing = "Aucun navigateur trouvé pour ouvrir la connexion Spotify.",
             errorLoginExpired = "Cette connexion n'est plus valide. Veuillez réessayer.",
             errorNoConnection = "Pas de connexion à Spotify. Vérifiez votre connexion Internet et réessayez.",
-            errorSessionExpired = "Votre session a expiré. Veuillez vous reconnecter.",
+            errorSessionExpired = "Votre connexion Spotify a expiré, car Spotify met fin à chaque connexion au bout de 180 jours maximum. Veuillez vous reconnecter.",
             errorRejected = "Spotify a refusé la connexion ({detail}). Vérifiez le Client ID et la Redirect URI.",
             errorUnknown = "La connexion a échoué. Veuillez réessayer.",
             close = "Fermer",
@@ -209,8 +209,8 @@ data class SupportStrings(
             crashHint = "Vous pouvez copier le rapport complet (stack trace et derniers journaux de l'API et d'App Remote) et le coller dans une discussion.",
             lastCrash = "DERNIER PLANTAGE",
             whatsNewTitle = "Nouveautés d'Expressify v{version}",
-            whatsNewHeadline = "Plus de vos playlists",
-            whatsNewSummary = "Écoutez des dossiers, retrouvez des titres, créez des pochettes et plus : voici tout ce qui est nouveau.",
+            whatsNewHeadline = "Écoutez à votre façon",
+            whatsNewSummary = "Répétez des extraits, bloquez des titres, trouvez plus et lancez des playlists depuis l’écran d’accueil : voici tout ce qui est nouveau.",
             whatsNewButton = "Compris",
         )
 
@@ -221,7 +221,7 @@ data class SupportStrings(
             errorBrowserMissing = "Nenhum navegador encontrado para abrir o login do Spotify.",
             errorLoginExpired = "Este login não é mais válido. Tente novamente.",
             errorNoConnection = "Sem conexão com o Spotify. Verifique sua internet e tente novamente.",
-            errorSessionExpired = "Sua sessão expirou. Faça login novamente.",
+            errorSessionExpired = "Seu login do Spotify expirou, pois o Spotify encerra cada login após no máximo 180 dias. Faça login novamente.",
             errorRejected = "O Spotify recusou o login ({detail}). Verifique o Client ID e a Redirect URI.",
             errorUnknown = "O login falhou. Tente novamente.",
             close = "Fechar",
@@ -247,8 +247,8 @@ data class SupportStrings(
             crashHint = "Você pode copiar o relatório completo (stack trace e últimos registros da API e do App Remote) e colar em um chat.",
             lastCrash = "ÚLTIMA FALHA",
             whatsNewTitle = "Novidades do Expressify v{version}",
-            whatsNewHeadline = "Mais das suas playlists",
-            whatsNewSummary = "Toque pastas, recupere músicas, crie capas e mais: veja tudo o que é novo.",
+            whatsNewHeadline = "Ouça do seu jeito",
+            whatsNewSummary = "Repita trechos, bloqueie músicas, encontre mais e comece playlists pela tela inicial: veja tudo o que é novo.",
             whatsNewButton = "Entendi",
         )
 
@@ -259,7 +259,7 @@ data class SupportStrings(
             errorBrowserMissing = "Nessun browser trovato per aprire l'accesso a Spotify.",
             errorLoginExpired = "Questo accesso non è più valido. Riprova.",
             errorNoConnection = "Nessuna connessione a Spotify. Controlla la connessione a Internet e riprova.",
-            errorSessionExpired = "La sessione è scaduta. Accedi di nuovo.",
+            errorSessionExpired = "Il tuo accesso a Spotify è scaduto, perché Spotify chiude ogni accesso dopo 180 giorni al massimo. Accedi di nuovo.",
             errorRejected = "Spotify ha rifiutato l'accesso ({detail}). Controlla il Client ID e la Redirect URI.",
             errorUnknown = "Accesso non riuscito. Riprova.",
             close = "Chiudi",
@@ -285,8 +285,8 @@ data class SupportStrings(
             crashHint = "Puoi copiare il rapporto completo (stack trace e ultimi registri di API e App Remote) e incollarlo in una chat.",
             lastCrash = "ULTIMO ARRESTO ANOMALO",
             whatsNewTitle = "Novità di Expressify v{version}",
-            whatsNewHeadline = "Di più dalle tue playlist",
-            whatsNewSummary = "Riproduci cartelle, ritrova brani, crea copertine e altro: ecco tutte le novità.",
+            whatsNewHeadline = "Ascolta a modo tuo",
+            whatsNewSummary = "Ripeti passaggi, blocca brani, trova di più e avvia playlist dalla schermata Home: ecco tutte le novità.",
             whatsNewButton = "Ho capito",
         )
 

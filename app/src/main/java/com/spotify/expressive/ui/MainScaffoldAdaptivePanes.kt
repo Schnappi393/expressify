@@ -32,12 +32,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.spotify.expressive.data.history.ListeningHistoryRepository
 import com.spotify.expressive.data.settings.AppSettings
 import com.spotify.expressive.data.settings.SettingsRepository
+import com.spotify.expressive.domain.login.LoginReminderState
 import com.spotify.expressive.domain.model.PlayerUiState
 import com.spotify.expressive.domain.model.Track
 import com.spotify.expressive.domain.repository.LibraryRepository
 import com.spotify.expressive.domain.repository.PlaylistIndexRepository
 import com.spotify.expressive.domain.repository.PlaylistVersionRepository
 import com.spotify.expressive.domain.repository.PlaylistOrderSaver
+import com.spotify.expressive.ui.components.MessageSpace
 import com.spotify.expressive.ui.components.ShareCardGenerator
 import com.spotify.expressive.ui.components.formatTotalDurationGerman
 import com.spotify.expressive.ui.i18n.LocalAppStrings
@@ -59,6 +61,7 @@ import com.spotify.expressive.ui.settings.DesignStudioScreen
 import com.spotify.expressive.ui.settings.SettingsCategory
 import com.spotify.expressive.ui.settings.SettingsCategoryScreen
 import com.spotify.expressive.ui.settings.SettingsScreen
+import com.spotify.expressive.ui.shortcut.rememberPlaylistShortcutEntry
 import com.spotify.expressive.ui.transfer.ExportSource
 import com.spotify.expressive.ui.transfer.PlaylistExportSheet
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +93,7 @@ internal fun PlaylistDetailRouteContent(
     playlistVersionRepository: PlaylistVersionRepository? = null,
     playlistOrderSaver: PlaylistOrderSaver? = null,
     onSelectionBarHeightChange: (Dp) -> Unit = {},
+    messageSpace: MessageSpace? = null,
 ) {
     val detailViewModel: PlaylistDetailViewModel = viewModel(
         key = "playlist_detail_${route.playlistId}",
@@ -166,6 +170,9 @@ internal fun PlaylistDetailRouteContent(
     val exportEntry = remember(route.playlistId, strings) {
         PlaylistMenuEntry(strings.playlistTransferTexts.export, Icons.Filled.Upload) { isExportOpen = true }
     }
+    val shortcutEntry = rememberPlaylistShortcutEntry(detailState) { message ->
+        scope.launch { snackbarHostState.showSnackbar(message) }
+    }
     val withoutPlaylist = if (route.isLikedSongs && playlistIndexRepository != null) {
         rememberWithoutPlaylistFilter(detailViewModel, detailState, libraryRepository, playlistIndexRepository)
     } else {
@@ -190,6 +197,7 @@ internal fun PlaylistDetailRouteContent(
         currentPlayingTrackUri = playerState.trackUri,
         bottomContentPadding = bottomContentPadding,
         onSelectionBarHeightChange = onSelectionBarHeightChange,
+        messageSpace = messageSpace,
         showBackButton = showBackButton,
         playlistIndex = playlistIndexRepository,
         // Gleiche Einträge behalten dieselbe Liste, sonst baut sich die ganze Seite bei jeder Änderung am Player neu auf
@@ -198,6 +206,7 @@ internal fun PlaylistDetailRouteContent(
             addAll(care.menuEntries)
             if (canShowVersions && !isLocked) add(versionsEntry)
             if (canExport) add(exportEntry)
+            if (shortcutEntry != null) add(shortcutEntry)
         }.let { remember(it) { it } },
         listNotice = withoutPlaylist?.notice,
         bottomNotice = care.progress,
@@ -226,7 +235,7 @@ internal fun PlaylistDetailRouteContent(
                     settingsRepository.recordPlaylistPlayed(detailState.playlistId)
                 }
                 val startIdx = if (shuffle) visibleTracks.indices.random() else 0
-                playerViewModel.playTracks(visibleTracks, startIndex = startIdx, shuffle = shuffle)
+                playerViewModel.playTracks(visibleTracks, startIndex = startIdx, shuffle = shuffle, isStartChosen = false)
             }
         },
         onPlayTrackAtIndex = { track, index, visibleTracks ->
@@ -472,6 +481,8 @@ internal fun SettingsTwoPaneHost(
     onCheckPodcastsNow: (() -> Unit)?,
     onShowMessage: (String) -> Unit,
     onOpenBackup: (() -> Unit)? = null,
+    loginState: LoginReminderState = LoginReminderState(),
+    onRenewLogin: () -> Unit = {},
 ) {
     var selectedTargetKey by rememberSaveable { mutableStateOf("design_studio") }
 
@@ -530,6 +541,8 @@ internal fun SettingsTwoPaneHost(
                     onAuthorizeRemote = onAuthorizeRemote,
                     onOpenDiagnostics = onOpenDiagnostics,
                     onLogout = onLogout,
+                    loginState = loginState,
+                    onRenewLogin = onRenewLogin,
                     onCheckForUpdates = onCheckForUpdates,
                     onOpenEqualizer = onOpenEqualizer,
                     onOpenWhatsNew = onOpenWhatsNew,
